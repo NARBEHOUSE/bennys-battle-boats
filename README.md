@@ -29,12 +29,12 @@ Audio uses the Hub's HTML5 `SafeAudio` path, with five original procedural WAV e
 node scripts/generate-battleboats-audio.cjs
 ```
 
-Run that command from the Hub repository root.
+Run that command from the root of the `NARBEHOUSE/bennyshub` repository, with this repository checked out beside it at `../GAMES/bennys-battle-boats`.
 
 ## Run and verify
 Open `index.html` in the Hub or a browser.
 
-From the Hub root, run:
+From the root of the `bennyshub` repository (same layout), run:
 
 ```text
 node scripts/check-battleboats.cjs
