@@ -1,0 +1,122 @@
+/* The full-bleed harbor is decorative. All controls remain real scan targets. */
+body,button { font-family:"Atkinson Hyperlegible","Segoe UI",sans-serif }
+#mainMenuScreen {
+    justify-content:flex-start; align-items:center; padding:2vh 6vw; isolation:isolate;
+}
+#harbor {
+    position:absolute; inset:0; width:100%; height:100%; z-index:-2; pointer-events:none;
+}
+#mainMenuScreen::before {
+    background:linear-gradient(90deg,#041629 3%,#071b31ed 21%,#0a1c2d91 33%,transparent 49%),
+      linear-gradient(0deg,#05243da6,transparent 29%);
+}
+#mainMenuContainer {
+    gap:clamp(10px,1.8vh,20px); width:min(34vw,52vh); max-width:none; padding:1vh 0;
+}
+#mainMenuContainer .menu-title {
+    font-family:"Segoe UI Black","Arial Black",sans-serif;
+    font-size:min(7.1vw,11vh); letter-spacing:-.06em; line-height:.9;
+    color:#fff4d4; margin:0; text-shadow:0 .065em #0a3047;
+}
+#mainMenuContainer .menu-title>span:first-child {
+    color:#8cfaea; font:700 min(2.3vw,3vh)/1.7 "Atkinson Hyperlegible",sans-serif;
+    letter-spacing:.28em;
+}
+#mainMenuContainer .menu-tagline {
+    margin:0 0 1.4vh; line-height:1.25;
+    font-size:clamp(15px,min(1.85vw,2.9vh),33px); color:white;
+}
+#mainMenuContainer .menu-button {
+    padding:.32em .82em; border-radius:.45em;
+    background:#143b51!important; border:2px solid #315768;
+    font-size:clamp(20px,min(2.5vw,4vh),58px); min-height:8.4vh;
+}
+#mainMenuContainer #onePlayerBtn { background:#98f3dc!important; border-color:#b4ffec }
+#mainMenuContainer .menu-controls { color:#e0edf2; line-height:1.28; margin:.65vh 0 0; font-size:clamp(13px,min(1.38vw,2.26vh),25px) }
+#mainMenuContainer .menu-button:hover { border-color:white }
+#mainMenuContainer .menu-button.scan-highlight, .menu-button.scan-highlight {
+    outline:clamp(4px,.7vh,9px) solid var(--highlight-color); outline-offset:2px;
+    box-shadow:0 0 0 3px #050f15;
+}
+body.highlight-solid #mainMenuContainer .menu-button.scan-highlight {
+    background:var(--highlight-color)!important; color:black;
+}
+#mainMenuContainer:has(#classic-scan-status:not([hidden])) .menu-controls { display:none }
+#settingsContainer,.pause-modal {
+    width:min(95vw,135vh); max-width:none; max-height:96vh;
+    gap:1.3vh; padding:clamp(10px,2vh,32px) 2vw;
+}
+#settingsContainer .menu-title,.pause-modal h2 {
+    font-size:clamp(24px,5vh,64px); line-height:1.1; margin:0 auto 1.3vh;
+}
+#settingsContainer .settings-grid,.pause-modal .pause-settings-grid {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr));
+    width:100%; gap:clamp(9px,1.8vh,22px); margin:0;
+}
+#settingsContainer .menu-button,.pause-modal .pause-settings-grid .menu-button {
+    font:700 clamp(16px,min(2.4vw,3.35vh),42px)/1.05 'Atkinson Hyperlegible',sans-serif;
+    min-height:clamp(40px,9.7vh,112px); width:100%; min-width:0;
+    border-radius:.42em; padding:.3em .35em;
+}
+.pause-modal .pause-settings-grid #pauseSettingsBackBtn { grid-column:auto; margin:0 }
+#settingsContainer #settingsBackBtn { margin:0; min-height:clamp(38px,7vh,88px) }
+#settingsContainer .setting-btn:last-child { grid-column:1/-1 }
+#settingsContainer #experienceBtn,.pause-modal #pauseExperienceBtn { border:2px solid #71dfc9 }
+#pauseMainView .menu-button {
+    font-size:clamp(21px,min(4vw,4.8vh),56px); padding:.33em; min-width:60%;
+}
+body[data-experience="immersive"] .grid-grid {
+    background:linear-gradient(130deg,#285e72,#124766 41%,#102637);
+    box-shadow:inset 0 3px #7fb8bf8c,inset 0 -3px #0c2439,0 .5vh #081b2b;
+}
+body[data-experience="immersive"] .grid-cell {
+    box-shadow:inset 0 2px 0 #91e3ff28,inset 0 -3px 0 #020e2733;
+}
+body[data-experience="immersive"] .fleet-vessel { filter:drop-shadow(1px 3px 2px #031220ba) }
+#shotCamera {
+    position:fixed; z-index:38; inset:0; background:#062235;
+}
+#shotCamera[hidden] { display:none }
+#shotView { position:absolute; inset:0; width:100%; height:100% }
+.shot-caption {
+    position:absolute; top:3.3vh; left:50%; transform:translateX(-50%);
+    width:max-content; max-width:90vw; line-height:1; color:#edfcff;
+    padding:1.2vh 2.4vw 1.7vh; border-radius:1em;
+    text-align:center; background:#041b30ed;
+}
+#shotLabel { font-size:clamp(19px,min(3.6vh,4vw),56px) }
+#shotResult { display:block; font-size:clamp(24px,min(6.3vh,7vw),96px); color:#ffdf9d; margin-top:.4vh }
+#skipShot {
+    position:absolute; bottom:4.5vh; left:50%; transform:translateX(-50%);
+    border-radius:12px; background:#061831; color:white; padding:.4em .85em;
+    border:4px solid var(--highlight-color); font-size:clamp(19px,min(3.7vh,5vw),44px);
+    font-weight:700; white-space:nowrap; cursor:pointer;
+}
+body.high-contrast { --ink:white; --muted:white; --teal:white; --amber:white }
+body.high-contrast :is(#mainMenuScreen,#settingsScreen,.menu-button:not(.scan-highlight),.phase-screen,.phase-grid-container,.grid-grid,.modal-content,.grid-cell:not(.scan-highlight):not(.row-highlight)) {
+    color:white!important; background:black!important; border-color:white;
+}
+body.high-contrast #mainMenuContainer .menu-button:not(.scan-highlight) {
+    background:black!important; border-color:white; color:white;
+}
+body.high-contrast #mainMenuContainer { margin:auto; }
+body.high-contrast :is(#harbor,#mainMenuScreen::before,.grid-grid::before) { display:none }
+body.high-contrast .grid-cell:is(.attack-hit,.defense-hit)::after { color:#fff; text-shadow:none }
+body.high-contrast .grid-cell:is(.attack-miss,.defense-miss)::after { opacity:1; border-color:white }
+body.high-contrast .grid-cell.row-highlight { box-shadow:inset 0 0 0 3px var(--highlight-color)!important }
+@media(max-aspect-ratio:1/1) {
+    #mainMenuScreen { justify-content:center }
+    #mainMenuScreen::before { background:#041627be }
+    #mainMenuContainer { width:min(80vw,54vh) }
+    #mainMenuContainer .menu-title { font-size:min(16vw,11vh) }
+    #mainMenuContainer .menu-title>span:first-child { font-size:min(5vw,3.2vh) }
+    #mainMenuContainer .menu-button { font-size:min(6.5vw,4vh) }
+    #mainMenuContainer .menu-tagline { font-size:min(4.6vw,3vh) }
+    #settingsContainer .menu-button,.pause-modal .pause-settings-grid .menu-button { min-height:9vh; font-size:clamp(14px,4.1vw,24px) }
+    .shot-caption { top:11vh }
+}
+@media(max-height:520px) {
+    #mainMenuContainer .menu-tagline,#mainMenuContainer .menu-controls { display:none }
+    #mainMenuContainer .menu-button { min-height:32px; font-size:18px }
+    #settingsContainer .menu-button,.pause-modal .pause-settings-grid .menu-button { font-size:14px; min-height:30px }
+}

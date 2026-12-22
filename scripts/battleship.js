@@ -96,6 +96,8 @@ const scanSpeeds = [
 const settings = {
     tts: true,
     sound: true,
+    experience: 'immersive',
+    highContrast: false,
     motion: 'system',
     volumeIndex: 1,
     themeIndex: 0,
@@ -105,22 +107,28 @@ const settings = {
 };
 
 function loadSettings() {
-    const saved = localStorage.getItem('battleBoatsSettings');
-    if (saved) {
-        try {
-            const parsed = JSON.parse(saved);
-            Object.assign(settings, parsed);
-        } catch (e) {
-            console.error('Failed to load settings:', e);
+    try {
+        const parsed = JSON.parse(localStorage.getItem('battleBoatsSettings'));
+        for (const key of Object.keys(settings)) {
+            if (typeof parsed?.[key] === typeof settings[key]) settings[key] = parsed[key];
         }
-    }
+        for (const [key,max] of Object.entries({themeIndex:themes.length,highlightColorIndex:highlightColors.length,
+                highlightStyleIndex:highlightStyles.length,volumeIndex:3,scanSpeedIndex:scanSpeeds.length})) {
+            if (!Number.isInteger(settings[key]) || settings[key]<0 || settings[key]>=max) settings[key]=0;
+        }
+        if (settings.experience!=='classic') settings.experience='immersive';
+        if (!['system','full','reduced'].includes(settings.motion)) settings.motion='system';
+    } catch { /* Use session defaults if this device restricts storage. */ }
+    applyView();
     applyTheme();
     applyHighlightStyle();
     BattlePresentation.configure(settings);
 }
 
 function saveSettings() {
-    localStorage.setItem('battleBoatsSettings', JSON.stringify(settings));
+    // Only this game owns its presentation settings. Hub speech and scanning stay shared.
+    try { localStorage.setItem('battleBoatsSettings', JSON.stringify(settings)); }
+    catch { /* Session preferences still work. */ }
 }
 
 function applyTheme() {
@@ -129,12 +137,12 @@ function applyTheme() {
     document.documentElement.style.setProperty('--card-bg', theme.cardBg);
     document.documentElement.style.setProperty('--menu-bg', theme.menuBg);
     document.documentElement.style.setProperty('--button-bg', theme.buttonBg);
-    
+
     // Apply to menu screens
     document.querySelectorAll('.menu-screen').forEach(screen => {
         screen.style.background = theme.menuBg;
     });
-    
+
     // Apply to menu buttons
     document.querySelectorAll('.menu-button').forEach(btn => {
         btn.style.background = theme.buttonBg;
@@ -144,14 +152,14 @@ function applyTheme() {
 function applyHighlightStyle() {
     const color = highlightColors[settings.highlightColorIndex].color;
     const style = highlightStyles[settings.highlightStyleIndex].style;
-    
+
     document.documentElement.style.setProperty('--highlight-color', color);
     document.documentElement.style.setProperty('--highlight-style', style);
-    
+
     // Update CSS variables for scan highlight
     const root = document.documentElement;
     root.style.setProperty('--scan-highlight-color', color);
-    
+
     // Remove previous style classes
     document.body.classList.remove('highlight-glow', 'highlight-outline', 'highlight-solid');
     document.body.classList.add(`highlight-${style}`);
@@ -210,11 +218,15 @@ function toggleAutoScan() {
     restartAutoScan();
 }
 
+function scanSpeedName() {
+    const seconds = window.NarbeScanManager.getScanInterval()/1000;
+    return seconds + (seconds===1?' second':' seconds');
+}
+
 function cycleScanSpeed() {
     if (window.NarbeScanManager) {
         window.NarbeScanManager.cycleScanSpeed();
-        const speedSeconds = window.NarbeScanManager.getScanInterval() / 1000;
-        speak(`${speedSeconds} seconds`);
+        speak(scanSpeedName());
     } else {
         settings.scanSpeedIndex = (settings.scanSpeedIndex + 1) % scanSpeeds.length;
         saveSettings();
@@ -233,12 +245,12 @@ function updateSettingsDisplay() {
     const highlightColorBtn = document.getElementById('highlightColorBtn');
     const autoScanBtn = document.getElementById('autoScanBtn');
     const scanSpeedBtn = document.getElementById('scanSpeedBtn');
-    
+
     const autoScanOn = window.NarbeScanManager ? window.NarbeScanManager.getSettings().autoScan : false;
-    const scanSpeedText = window.NarbeScanManager ? 
-        `${window.NarbeScanManager.getScanInterval() / 1000} Seconds` : 
+    const scanSpeedText = window.NarbeScanManager ?
+        scanSpeedName() :
         scanSpeeds[settings.scanSpeedIndex].name;
-    
+
     if (ttsBtn) ttsBtn.textContent = `TTS: ${(window.NarbeVoiceManager ? NarbeVoiceManager.getSettings().ttsEnabled : settings.tts) ? 'On' : 'Off'}`;
     if (soundBtn) soundBtn.textContent = `Sound: ${settings.sound ? 'On' : 'Off'}`;
     if (themeBtn) themeBtn.textContent = `Theme: ${themes[settings.themeIndex].name}`;
@@ -255,15 +267,15 @@ function updateSettingsDisplay() {
 const scanState = {
     // Current scan mode
     mode: 'main-menu',  // 'main-menu', 'settings-menu', 'buttons', 'ships', 'modal', 'row', 'cell', 'game-row', 'game-cell', 'game-over', 'pause', 'cover'
-    
+
     // Indices
     scanIndex: -1,           // Current scan position
     rowIndex: -1,            // Selected row for cell scanning (A-J)
     cellIndex: -1,           // Current cell in row (column 1-10)
-    
+
     // Additional timer for Enter long-press
     enterTimer: null,
-    
+
     // Scannable items
     mainMenuButtons: [],     // Main menu buttons [1 Player, 2 Players, Settings, Exit]
     settingsButtons: [],     // Settings menu buttons
@@ -274,7 +286,7 @@ const scanState = {
     pauseButtons: [],        // Pause modal buttons
     pauseSettingsButtons: [], // Pause settings modal buttons
     coverButtons: [],        // Cover screen ready button
-    
+
     // Input tracking
     spaceHeld: false,
     spaceStartTime: 0,
@@ -282,12 +294,12 @@ const scanState = {
     enterStartTime: 0,
     enterLongTriggered: false,
     lastInputTime: 0,        // Anti-tremor: track last valid input time
-    
+
     // Timers
     spaceTimer: null,
     spaceRepeatInterval: null,
     autoScanTimer: null,
-    
+
     // Previous mode (for returning from settings accessed via pause)
     previousMode: null
 };
@@ -316,13 +328,13 @@ function speak(text) {
 function updateTurnIndicator() {
     const indicator = document.getElementById('turnIndicator');
     if (!indicator) return;
-    
+
     if (!gameStarted) {
         indicator.textContent = '';
         indicator.className = 'turn-indicator';
         return;
     }
-    
+
     if (playerTurn && !awaitingEnemy) {
         indicator.textContent = '🎯 Your Turn';
         indicator.className = 'turn-indicator player-turn';
@@ -366,19 +378,19 @@ function handleAttackGridClick(row, col) {
     if (!gameStarted) return;
     if (gamePhase !== 'attack') return;
     if (awaitingEnemy || battlePaused || battleFinished) return;
-    
+
     // Check if already fired here
     if (isCellAlreadyFired(row, col)) {
         playSound('error');
         speak('Already fired here.');
         return;
     }
-    
+
     fireAtEnemy(row, col);
 }
 
 function initBoardArrays() {
-    playerCells = Array.from({ length: 10 }, () => Array.from({ length: 10 }, () => ({ occupied: false, hit: false, miss: false }))); 
+    playerCells = Array.from({ length: 10 }, () => Array.from({ length: 10 }, () => ({ occupied: false, hit: false, miss: false })));
     enemyCells = Array.from({ length: 10 }, () => Array.from({ length: 10 }, () => ({ occupied: false, hit: false, miss: false })));
 }
 
@@ -392,17 +404,17 @@ function renderBoards() {
         const col = Number(tile.dataset.col);
         const p = playerCells[row][col];
         const e = (enemyCells && enemyCells[row]) ? enemyCells[row][col] : null;
-        
+
         // Clear previous classes
         tile.classList.remove('occupied', 'selected-ship', 'player-hit', 'enemy-hit', 'player-miss');
-        
+
         tile.classList.toggle('occupied', !!p.occupied);
         const vessel = ships.find(s => s.coords.some(c => c.row === row && c.col === col));
         tile.setAttribute('aria-label', getCellLabel(row,col) + (vessel ? ', ' + vessel.label : ', water'));
         tile.classList.toggle('player-hit', !!(p.hit || p.miss));
         tile.classList.toggle('enemy-hit', !!(e && e.hit));
         tile.classList.toggle('player-miss', !!(e && e.miss));
-        
+
         // Highlight selected ship during placement phase (only when actively placing/moving a ship)
         // Don't highlight when in buttons mode or ships scanning mode
         if (!gameStarted && (scanState.mode === 'row' || scanState.mode === 'cell' || scanState.mode === 'modal')) {
@@ -425,14 +437,14 @@ function cycleShip(direction) {
     currentShipIndex += direction;
     if (currentShipIndex < 0) currentShipIndex = ships.length - 1;
     if (currentShipIndex >= ships.length) currentShipIndex = 0;
-    
+
     // Get orientation from current ship if placed
     const ship = ships[currentShipIndex];
     if (ship.placed && ship.coords.length > 1) {
         const isHorizontal = ship.coords[0].row === ship.coords[1].row;
         placementOrientation = isHorizontal ? 'horizontal' : 'vertical';
     }
-    
+
     updateShipDisplay();
     renderBoards();
     updateStatus(`Selected: ${ship.label}. Click grid to reposition or rotate.`);
@@ -440,7 +452,7 @@ function cycleShip(direction) {
 
 function rotateCurrentShip() {
     const ship = ships[currentShipIndex];
-    
+
     if (ship.placed) {
         // Rotate placed ship
         if (rotatePlacedShip(ship)) {
@@ -469,17 +481,17 @@ function rotatePlacedShip(ship) {
         if (coord.row < best.row || (coord.row === best.row && coord.col < best.col)) return coord;
         return best;
     }, null);
-    
+
     // Clear current position
     ship.coords.forEach(coord => { playerCells[coord.row][coord.col].occupied = false; });
-    
+
     const origin = getPlacementOrigin(anchor.row, anchor.col, ship.length, orientation);
     if (!canPlaceShip(origin.row, origin.col, ship.length, orientation)) {
         // Restore original position
         ship.coords.forEach(coord => { playerCells[coord.row][coord.col].occupied = true; });
         return false;
     }
-    
+
     const rotatedCoords = [];
     for (let offset = 0; offset < ship.length; offset++) {
         const r = orientation === 'vertical' ? origin.row + offset : origin.row;
@@ -507,7 +519,7 @@ function canPlaceShip(row, col, shipLength, orientation, excludeShipId = null) {
     const rowMax = orientation === 'vertical' ? origin.row + shipLength - 1 : origin.row;
     const colMax = orientation === 'horizontal' ? origin.col + shipLength - 1 : origin.col;
     if (rowMax > 9 || colMax > 9) return false;
-    
+
     for (let offset = 0; offset < shipLength; offset++) {
         const r = orientation === 'vertical' ? origin.row + offset : origin.row;
         const c = orientation === 'horizontal' ? origin.col + offset : origin.col;
@@ -527,20 +539,20 @@ function canPlaceShip(row, col, shipLength, orientation, excludeShipId = null) {
 
 function placeShipAt(row, col) {
     const ship = ships[currentShipIndex];
-    
+
     // Clear current position if placed
     if (ship.placed) {
         ship.coords.forEach(coord => { playerCells[coord.row][coord.col].occupied = false; });
         ship.coords = [];
         ship.placed = false;
     }
-    
+
     const origin = getPlacementOrigin(row, col, ship.length, placementOrientation);
     if (!canPlaceShip(origin.row, origin.col, ship.length, placementOrientation)) {
         updateStatus('Cannot place here - collision or out of bounds.');
         return false;
     }
-    
+
     const coords = [];
     for (let offset = 0; offset < ship.length; offset++) {
         const r = placementOrientation === 'vertical' ? origin.row + offset : origin.row;
@@ -550,7 +562,7 @@ function placeShipAt(row, col) {
     }
     ship.placed = true;
     ship.coords = coords;
-    
+
     renderBoards();
     updateStatus(`Placed ${ship.label}. Use arrows to select another ship.`);
     return true;
@@ -566,7 +578,7 @@ function randomizeAllShips() {
         s.sunk = false;
         s.coords = [];
     });
-    
+
     // Randomize each ship
     ships.forEach(ship => {
         let placed = false;
@@ -576,10 +588,10 @@ function randomizeAllShips() {
             const orientation = Math.random() < 0.5 ? 'horizontal' : 'vertical';
             const startRow = Math.floor(Math.random() * 10);
             const startCol = Math.floor(Math.random() * 10);
-            
+
             const origin = getPlacementOrigin(startRow, startCol, ship.length, orientation);
             if (!canPlaceShip(origin.row, origin.col, ship.length, orientation)) continue;
-            
+
             const coords = [];
             for (let offset = 0; offset < ship.length; offset++) {
                 const r = orientation === 'vertical' ? origin.row + offset : origin.row;
@@ -592,14 +604,14 @@ function randomizeAllShips() {
             placed = true;
         }
     });
-    
+
     // Update display for current ship
     const ship = ships[currentShipIndex];
     if (ship.placed && ship.coords.length > 1) {
         const isHorizontal = ship.coords[0].row === ship.coords[1].row;
         placementOrientation = isHorizontal ? 'horizontal' : 'vertical';
     }
-    
+
     movingShip = false;
     updateShipDisplay();
     renderBoards();
@@ -626,20 +638,20 @@ function handlePlayerGridClick(row, col) {
             updateStatus(`Placed ${ships[currentShipIndex].label}. Click a ship to modify.`);
             return;
         }
-        
+
         const clickedShipIndex = findShipAtCell(row, col);
-        
+
         if (clickedShipIndex !== -1) {
             // Clicked on a ship - select it and show modal
             currentShipIndex = clickedShipIndex;
             const ship = ships[currentShipIndex];
-            
+
             // Update orientation based on ship's current orientation
             if (ship.coords.length > 1) {
                 const isHorizontal = ship.coords[0].row === ship.coords[1].row;
                 placementOrientation = isHorizontal ? 'horizontal' : 'vertical';
             }
-            
+
             updateShipDisplay();
             renderBoards();
             showShipActionModal(ship);
@@ -657,9 +669,9 @@ function showShipActionModal(ship) {
     const modal = document.getElementById('shipActionModal');
     const title = document.getElementById('shipActionTitle');
     const preview = document.getElementById('shipActionPreview');
-    
+
     if (title) title.textContent = ship.label;
-    
+
     if (preview) {
         const isHorizontal = ship.coords.length > 1 && ship.coords[0].row === ship.coords[1].row;
         const orientClass = isHorizontal ? '' : 'vertical';
@@ -670,9 +682,9 @@ function showShipActionModal(ship) {
         html += '</div>';
         preview.innerHTML = html;
     }
-    
+
     if (modal) modal.style.display = 'flex';
-    
+
     // Switch to modal scanning mode
     scanState.mode = 'modal';
     scanState.scanIndex = -1;
@@ -684,7 +696,7 @@ function showShipActionModal(ship) {
 function hideShipActionModal() {
     const modal = document.getElementById('shipActionModal');
     if (modal) modal.style.display = 'none';
-    
+
     // Return to button scanning mode
     scanState.mode = 'buttons';
     scanState.scanIndex = -1;
@@ -708,7 +720,7 @@ function rotateFromModal() {
         preview.innerHTML = html;
     }
     renderBoards();
-    
+
     // Announce rotation
     const orientation = ship.coords[0].row === ship.coords[1].row ? 'horizontal' : 'vertical';
     speak(`Ship rotated to ${orientation}.`);
@@ -717,7 +729,7 @@ function rotateFromModal() {
 function moveFromModal() {
     hideShipActionModal();
     movingShip = true;
-    
+
     // Switch to row scanning mode for placement - start in deadzone
     scanState.mode = 'row';
     scanState.rowIndex = -1;  // Start in deadzone so first scan goes to row A
@@ -735,21 +747,21 @@ function startGame() {
         speak('Place all ships before starting!');
         return;
     }
-    
+
     if (gameMode === '2p') {
         // 2-Player mode: Handle ship placement for both players
         if (currentPlayer === 1) {
             // Save Player 1's ships and cells
             player1.ships = ships.map(s => ({...s, coords: s.coords.map(c => ({...c}))}));
             player1.cells = playerCells.map(row => row.map(cell => ({...cell})));
-            
+
             // Switch to Player 2 placement
             currentPlayer = 2;
             ships = player2.ships;
-            playerCells = player2.cells = Array.from({ length: 10 }, () => 
+            playerCells = player2.cells = Array.from({ length: 10 }, () =>
                 Array.from({ length: 10 }, () => ({ occupied: false, hit: false, miss: false }))
             );
-            
+
             // Show cover screen for Player 2 to place ships
             showCoverScreen(1, 2, 'placement');
             return;
@@ -757,22 +769,22 @@ function startGame() {
             // Player 2 finished placing - save their ships
             player2.ships = ships.map(s => ({...s, coords: s.coords.map(c => ({...c}))}));
             player2.cells = playerCells.map(row => row.map(cell => ({...cell})));
-            
+
             // Initialize attacks arrays for both players
-            player1.attacks = Array.from({ length: 10 }, () => 
+            player1.attacks = Array.from({ length: 10 }, () =>
                 Array.from({ length: 10 }, () => ({ fired: false, hit: false }))
             );
-            player2.attacks = Array.from({ length: 10 }, () => 
+            player2.attacks = Array.from({ length: 10 }, () =>
                 Array.from({ length: 10 }, () => ({ fired: false, hit: false }))
             );
-            
+
             // Start the game with Player 1 attacking
             currentPlayer = 1;
             startBattlePhase();
             return;
         }
     }
-    
+
     // 1-Player mode: Sync player1 data with placed ships, then generate AI enemy and start
     player1.ships = ships.map(s => ({...s, coords: s.coords.map(c => ({...c}))}));
     player1.cells = playerCells;  // Use same reference so hits are reflected
@@ -783,19 +795,19 @@ function startGame() {
 function startBattlePhase() {
     gameStarted = true;
     gamePhase = 'attack';
-    
+
     // Hide placement screen
     document.getElementById('placementScreen').classList.add('hidden');
-    
+
     // Initialize grids
     attackGrid = document.getElementById('attackGrid');
     defenseGrid = document.getElementById('defenseGrid');
     createGrid(attackGrid, false, true);  // Attack grid with click handlers for firing
     createGrid(defenseGrid, false);        // Defense grid (view only, no clicks)
-    
+
     // Initialize ship status displays
     initShipStatusDisplays();
-    
+
     // Show attack phase screen
     switchToAttackPhase();
 }
@@ -815,7 +827,7 @@ function switchToAttackPhase() {
     clearAllHighlights();
     gamePhase = 'attack';
     awaitingEnemy = false;
-    
+
     // Clear any pending enter timer to prevent accidental pause
     if (scanState.enterTimer) {
         clearTimeout(scanState.enterTimer);
@@ -823,15 +835,15 @@ function switchToAttackPhase() {
     }
     scanState.enterHeld = false;
     scanState.enterLongTriggered = false;
-    
+
     // Hide other screens
     document.getElementById('placementScreen').classList.add('hidden');
     document.getElementById('defensePhaseScreen').classList.add('hidden');
     document.getElementById('coverScreen').classList.add('hidden');
-    
+
     // Show attack phase screen
     document.getElementById('attackPhaseScreen').classList.remove('hidden');
-    
+
     // Update header text based on game mode
     const phaseText = document.querySelector('#attackPhaseScreen .phase-text');
     if (phaseText) {
@@ -841,15 +853,15 @@ function switchToAttackPhase() {
             phaseText.textContent = 'YOUR TURN - ATTACK';
         }
     }
-    
+
     // Refresh ship status displays for current player
     if (gameMode === '2p') {
         updateShipStatusDisplaysFor2P();
     }
-    
+
     // Render the attack grid
     renderAttackGrid();
-    
+
     // Enable scanning - only start in deadzone on first turn, otherwise keep last position
     scanState.mode = 'game-row';
     if (firstAttackTurn) {
@@ -858,10 +870,10 @@ function switchToAttackPhase() {
     }
     scanState.cellIndex = -1;
     highlightGameRow();
-    
+
     const statusText = document.getElementById('attackStatusText');
     if (statusText) statusText.textContent = 'Scan rows to target enemy fleet.';
-    
+
     const turnAnnouncement = gameMode === '2p' ? `Player ${currentPlayer}'s turn.` : 'Your turn.';
     speak(`${turnAnnouncement} Scan rows to target enemy fleet.`);
     startAutoScan();
@@ -871,7 +883,7 @@ function switchToDefensePhase() {
     stopAutoScan();
     clearAllHighlights();
     gamePhase = 'defense';
-    
+
     // Clear any pending enter timer to prevent accidental pause
     if (scanState.enterTimer) {
         clearTimeout(scanState.enterTimer);
@@ -879,17 +891,17 @@ function switchToDefensePhase() {
     }
     scanState.enterHeld = false;
     scanState.enterLongTriggered = false;
-    
+
     // Hide other screens
     document.getElementById('attackPhaseScreen').classList.add('hidden');
     document.getElementById('coverScreen').classList.add('hidden');
-    
+
     // Show defense phase screen
     document.getElementById('defensePhaseScreen').classList.remove('hidden');
-    
+
     // Render the defense grid (shows our ships)
     renderDefenseGrid();
-    
+
     const statusText = document.getElementById('defenseStatusText');
     if (statusText) statusText.textContent = 'Enemy is targeting...';
 }
@@ -897,21 +909,21 @@ function switchToDefensePhase() {
 function renderAttackGrid() {
     if (!attackGrid) return;
     const tiles = attackGrid.querySelectorAll('.grid-cell');
-    
+
     // In 2P mode, show current player's attacks on the opponent
-    const attacks = gameMode === '2p' ? 
+    const attacks = gameMode === '2p' ?
         (currentPlayer === 1 ? player1.attacks : player2.attacks) : player1.attacks;
-    const enemyShipList = gameMode === '2p' ? 
+    const enemyShipList = gameMode === '2p' ?
         (currentPlayer === 1 ? player2.ships : player1.ships) : enemyShips;
-    
+
     tiles.forEach(tile => {
         const row = Number(tile.dataset.row);
         const col = Number(tile.dataset.col);
         const attack = attacks[row][col];
-        
+
         // Clear previous classes
         tile.classList.remove('attack-hit', 'attack-miss', 'enemy-sunk');
-        
+
         if (attack.fired) {
             if (attack.hit) {
                 tile.classList.add('attack-hit');
@@ -940,23 +952,23 @@ function renderAttackGrid() {
 function renderDefenseGrid() {
     if (!defenseGrid) return;
     const tiles = defenseGrid.querySelectorAll('.grid-cell');
-    
+
     // In 2P mode, show current player's ships being attacked
-    const myCells = gameMode === '2p' ? 
+    const myCells = gameMode === '2p' ?
         (currentPlayer === 1 ? player1.cells : player2.cells) : playerCells;
-    const myShips = gameMode === '2p' ? 
+    const myShips = gameMode === '2p' ?
         (currentPlayer === 1 ? player1.ships : player2.ships) : player1.ships;
-    const enemyAttacks = gameMode === '2p' ? 
+    const enemyAttacks = gameMode === '2p' ?
         (currentPlayer === 1 ? player2.attacks : player1.attacks) : [];
-    
+
     tiles.forEach(tile => {
         const row = Number(tile.dataset.row);
         const col = Number(tile.dataset.col);
         const cell = myCells[row][col];
-        
+
         // Clear previous classes
         tile.classList.remove('occupied', 'defense-hit', 'defense-miss', 'player-sunk');
-        
+
         // Show our ships
         if (cell.occupied) {
             tile.classList.add('occupied');
@@ -968,7 +980,7 @@ function renderDefenseGrid() {
                 }
             }
         }
-        
+
         // Show where enemy has attacked
         if (cell.hit) {
             tile.classList.add('defense-hit');
@@ -989,12 +1001,12 @@ function renderDefenseGrid() {
 function generateEnemyFleet() {
     enemyShips = [];
     enemyCells = Array.from({ length: 10 }, () => Array.from({ length: 10 }, () => ({ occupied: false, hit: false, miss: false })));
-    
+
     // Initialize player1 attacks array
-    player1.attacks = Array.from({ length: 10 }, () => 
+    player1.attacks = Array.from({ length: 10 }, () =>
         Array.from({ length: 10 }, () => ({ fired: false, hit: false }))
     );
-    
+
     const specs = shipSpecs.map(s => ({ id: s.id, label: s.label, length: s.length, emoji: s.emoji }));
     specs.forEach(spec => {
         let placed = false;
@@ -1005,7 +1017,7 @@ function generateEnemyFleet() {
             const rowMax = orientation === 'vertical' ? startRow + spec.length - 1 : startRow;
             const colMax = orientation === 'horizontal' ? startCol + spec.length - 1 : startCol;
             if (rowMax > 9 || colMax > 9) continue;
-            
+
             let canPlace = true;
             for (let offset = 0; offset < spec.length; offset++) {
                 const r = orientation === 'vertical' ? startRow + offset : startRow;
@@ -1013,7 +1025,7 @@ function generateEnemyFleet() {
                 if (enemyCells[r][c].occupied) { canPlace = false; break; }
             }
             if (!canPlace) continue;
-            
+
             const coords = [];
             for (let offset = 0; offset < spec.length; offset++) {
                 const r = orientation === 'vertical' ? startRow + offset : startRow;
@@ -1035,39 +1047,39 @@ let coverCallback = null;
 function showCoverScreen(lookAwayPlayer, readyPlayer, nextAction) {
     stopAutoScan();
     clearAllHighlights();
-    
+
     // Hide all other screens
     document.getElementById('mainMenuScreen').classList.add('hidden');
     document.getElementById('settingsScreen').classList.add('hidden');
     document.getElementById('placementScreen').classList.add('hidden');
     document.getElementById('attackPhaseScreen').classList.add('hidden');
     document.getElementById('defensePhaseScreen').classList.add('hidden');
-    
+
     // Show cover screen
     document.getElementById('coverScreen').classList.remove('hidden');
-    
+
     // Update text
     const playerText = document.getElementById('coverPlayerText');
     const instructionText = document.getElementById('coverInstruction');
-    
+
     if (playerText) playerText.textContent = `PLAYER ${lookAwayPlayer}, LOOK AWAY!`;
     if (instructionText) instructionText.textContent = `Player ${readyPlayer}, press Ready when Player ${lookAwayPlayer} isn't looking`;
-    
+
     // Set up callback for when ready is pressed
     coverCallback = nextAction;
-    
+
     // Set up scanning for cover screen
     scanState.mode = 'cover';
     scanState.scanIndex = -1;  // Nothing highlighted until the first Space
     scanState.coverButtons = [{ element: document.getElementById('coverReadyBtn'), label: 'Ready', action: 'ready' }];
-    
+
     speak(`Cover your eyes Player ${lookAwayPlayer}. Player ${readyPlayer}'s turn.`);
     startAutoScan();
 }
 
 function onCoverReady() {
     stopAutoScan();
-    
+
     if (coverCallback === 'player1-placement') {
         // Player 1 needs to place ships (start of 2P game)
         document.getElementById('coverScreen').classList.add('hidden');
@@ -1079,29 +1091,29 @@ function onCoverReady() {
         // Player 2 needs to place ships
         document.getElementById('coverScreen').classList.add('hidden');
         document.getElementById('placementScreen').classList.remove('hidden');
-        
+
         // Reset for Player 2's placement
         ships = player2.ships;
         playerCells = player2.cells;
         currentShipIndex = 0;
-        
+
         // Re-initialize the placement board
         initBoardArrays();
         createGrid(placementBoard, true);
         randomizeAllShips();
-        
+
         // Update indicator
         const indicator = document.getElementById('placementIndicator');
         if (indicator) indicator.textContent = 'Player 2 - Place Your Ships';
-        
+
         scanState.mode = 'buttons';
         scanState.scanIndex = -1;
         updateMenuButtonsList();
-        
+
         speak('Player 2, place your ships.');
         startAutoScan();
     }
-    
+
     coverCallback = null;
 }
 
@@ -1144,7 +1156,7 @@ function fireAtEnemy(row, col) {
                 playSound('sonar');
                 scheduleBattle(enemyFire,650,turnNarration);
             }
-        }, result.type==='sunk'?2200:1100,narration);
+        }, resultDelay(result.type,1100),narration);
     }, BattlePresentation.reduced ? 80 : 380);
 }
 
@@ -1178,14 +1190,14 @@ function markEnemyShipHit(row, col) {
 function showSunkToast(message, isEnemySunk = false) {
     const toast = document.getElementById('sunkToast');
     if (!toast) return;
-    
+
     toast.textContent = message;
     toast.classList.remove('enemy-sunk-toast');
     if (isEnemySunk) {
         toast.classList.add('enemy-sunk-toast');
     }
     toast.classList.add('show');
-    
+
     setTimeout(() => {
         toast.classList.remove('show');
     }, 2000);
@@ -1291,14 +1303,14 @@ function hideGameOverModal() {
 function showPauseModal() {
     if (battleFinished) return;
     pauseBattleSequence();
-    
+
     // Don't show pause if modal is already visible
     const modal = document.getElementById('pauseModal');
     if (modal && modal.style.display === 'flex') return;
-    
+
     stopAutoScan();
     clearAllHighlights();
-    
+
     if (modal) modal.style.display = 'flex';
     document.getElementById('pauseMainView').style.display='block';
     document.getElementById('pauseSettingsView').style.display='none';
@@ -1306,7 +1318,7 @@ function showPauseModal() {
     scanState.mode = 'pause';
     scanState.scanIndex = -1;
     updatePauseButtonsList();
-    
+
     speak('Game paused. Continue, Settings, Main Menu, or Help.');
     startAutoScan();
 }
@@ -1323,40 +1335,38 @@ function hidePauseModal() {
 }
 
 function showSettingsFromPause() {
-    clearAllHighlights();
     // Show settings view inside pause modal
     const pauseMainView = document.getElementById('pauseMainView');
     const pauseSettingsView = document.getElementById('pauseSettingsView');
-    
+
     if (pauseMainView) pauseMainView.style.display = 'none';
     if (pauseSettingsView) pauseSettingsView.style.display = 'block';
-    
+
     // Update settings display
     updatePauseSettingsDisplay();
-    
+
     // Switch to pause-settings scanning mode
     scanState.mode = 'pause-settings';
     scanState.scanIndex = -1;
     updatePauseSettingsButtonsList();
-    
+
     speak('Settings. Press Space to scan options.');
     startAutoScan();
 }
 
 function goBackToPauseMenu() {
-    clearAllHighlights();
     // Show main pause view
     const pauseMainView = document.getElementById('pauseMainView');
     const pauseSettingsView = document.getElementById('pauseSettingsView');
-    
+
     if (pauseMainView) pauseMainView.style.display = 'block';
     if (pauseSettingsView) pauseSettingsView.style.display = 'none';
-    
+
     // Switch back to pause scanning mode
     scanState.mode = 'pause';
     scanState.scanIndex = -1;
     updatePauseButtonsList();
-    
+
     speak('Pause menu.');
     startAutoScan();
 }
@@ -1370,11 +1380,11 @@ function updatePauseSettingsButtonsList() {
     const highlightColorBtn = document.getElementById('pauseHighlightColorBtn');
     const scanSpeedBtn = document.getElementById('pauseScanSpeedBtn');
     const backBtn = document.getElementById('pauseSettingsBackBtn');
-    
-    const scanSpeedLabel = window.NarbeScanManager ? 
-        `Speed ${window.NarbeScanManager.getScanInterval() / 1000} Seconds` : 
+
+    const scanSpeedLabel = window.NarbeScanManager ?
+        `Speed ${scanSpeedName()}` :
         `Speed ${scanSpeeds[settings.scanSpeedIndex].name}`;
-    
+
     if (ttsBtn) scanState.pauseSettingsButtons.push({ element: ttsBtn, label: (window.NarbeVoiceManager ? NarbeVoiceManager.getSettings().ttsEnabled : settings.tts) ? 'TTS On' : 'TTS Off', action: 'tts' });
     if (soundBtn) scanState.pauseSettingsButtons.push({ element: soundBtn, label: settings.sound ? 'Sound On' : 'Sound Off', action: 'sound' });
     if (themeBtn) scanState.pauseSettingsButtons.push({ element: themeBtn, label: `Theme ${themes[settings.themeIndex].name}`, action: 'theme' });
@@ -1385,6 +1395,8 @@ function updatePauseSettingsButtonsList() {
     const extra = [
         {element:document.getElementById('pauseMotionBtn'),action:'motion'},
         {element:document.getElementById('pauseVolumeBtn'),action:'volume'},
+        {element:document.getElementById('pauseExperienceBtn'),action:'experience'},
+        {element:document.getElementById('pauseContrastBtn'),action:'contrast'},
         {element:document.getElementById('pauseAutoScanBtn'),action:'autoScan'}
     ];
     scanState.pauseSettingsButtons.splice(2,0,...extra.map(item=>({...item,label:item.element.textContent})));
@@ -1397,15 +1409,15 @@ function updatePauseSettingsDisplay() {
     const highlightStyleBtn = document.getElementById('pauseHighlightStyleBtn');
     const highlightColorBtn = document.getElementById('pauseHighlightColorBtn');
     const scanSpeedBtn = document.getElementById('pauseScanSpeedBtn');
-    
+
     if (ttsBtn) ttsBtn.textContent = `TTS: ${(window.NarbeVoiceManager ? NarbeVoiceManager.getSettings().ttsEnabled : settings.tts) ? 'On' : 'Off'}`;
     if (soundBtn) soundBtn.textContent = `Sound: ${settings.sound ? 'On' : 'Off'}`;
     if (themeBtn) themeBtn.textContent = `Theme: ${themes[settings.themeIndex].name}`;
     if (highlightStyleBtn) highlightStyleBtn.textContent = `Style: ${highlightStyles[settings.highlightStyleIndex].name}`;
     if (highlightColorBtn) highlightColorBtn.textContent = `Color: ${highlightColors[settings.highlightColorIndex].name}`;
-    
-    const scanSpeedText = window.NarbeScanManager ? 
-        `${window.NarbeScanManager.getScanInterval() / 1000} Seconds` : 
+
+    const scanSpeedText = window.NarbeScanManager ?
+        scanSpeedName() :
         scanSpeeds[settings.scanSpeedIndex].name;
     if (scanSpeedBtn) scanSpeedBtn.textContent = `Speed: ${scanSpeedText}`;
     updateEffectsSettings();
@@ -1436,19 +1448,19 @@ function goBackFromSettings() {
     // If we came from the pause menu during a game, return to the game
     if (scanState.previousMode === 'game-row' || scanState.previousMode === 'buttons') {
         document.getElementById('settingsScreen').classList.add('hidden');
-        
+
         // Show appropriate game screen
         if (gameStarted) {
             document.getElementById('attackPhaseScreen')?.classList.remove('hidden');
         } else {
             document.getElementById('placementScreen')?.classList.remove('hidden');
         }
-        
+
         scanState.mode = scanState.previousMode;
         scanState.scanIndex = -1;
         scanState.previousMode = null;
         clearAllHighlights();
-        
+
         if (gameStarted) {
             highlightGameRow();
             speak('Back to game. Your turn.');
@@ -1507,7 +1519,7 @@ function enemyFire() {
         scheduleBattle(()=>{
             if(targetShips.every(s=>s.sunk)) showGameOverModal('Defeat!','The enemy sank your fleet.');
             else switchToAttackPhase();
-        },result.type==='sunk'?2200:1300,narration);
+        },resultDelay(result.type,1300),narration);
     },BattlePresentation.reduced?80:380);
 }
 
@@ -1518,23 +1530,23 @@ function addAdjacentTargets(row, col) {
         { dr: 0, dc: -1 },  // left
         { dr: 0, dc: 1 }    // right
     ];
-    
+
     // Check if we have multiple hits in a line to determine direction
     const hitDirection = getHitDirection();
-    
+
     // If we know the direction, prioritize cells in that direction
     if (hitDirection) {
         // Add cells in the determined direction first (at front of queue)
         const priorityTargets = [];
         const otherTargets = [];
-        
+
         for (const dir of directions) {
             const newRow = row + dir.dr;
             const newCol = col + dir.dc;
-            
+
             if (newRow >= 0 && newRow < 10 && newCol >= 0 && newCol < 10 &&
                 !playerCells[newRow][newCol].hit && !playerCells[newRow][newCol].miss) {
-                
+
                 // Check if this direction matches our hit pattern
                 if ((hitDirection === 'horizontal' && dir.dr === 0) ||
                     (hitDirection === 'vertical' && dir.dc === 0)) {
@@ -1544,7 +1556,7 @@ function addAdjacentTargets(row, col) {
                 }
             }
         }
-        
+
         // Add priority targets first, then others
         aiTargetQueue = [...priorityTargets, ...aiTargetQueue, ...otherTargets];
     } else {
@@ -1552,7 +1564,7 @@ function addAdjacentTargets(row, col) {
         for (const dir of directions) {
             const newRow = row + dir.dr;
             const newCol = col + dir.dc;
-            
+
             if (newRow >= 0 && newRow < 10 && newCol >= 0 && newCol < 10 &&
                 !playerCells[newRow][newCol].hit && !playerCells[newRow][newCol].miss &&
                 !aiTargetQueue.some(t => t.row === newRow && t.col === newCol)) {
@@ -1564,17 +1576,17 @@ function addAdjacentTargets(row, col) {
 
 function getHitDirection() {
     if (aiHitStack.length < 2) return null;
-    
+
     // Check if hits are in a line
     const rows = aiHitStack.map(h => h.row);
     const cols = aiHitStack.map(h => h.col);
-    
+
     const sameRow = rows.every(r => r === rows[0]);
     const sameCol = cols.every(c => c === cols[0]);
-    
+
     if (sameRow && !sameCol) return 'horizontal';
     if (sameCol && !sameRow) return 'vertical';
-    
+
     return null;
 }
 
@@ -1584,13 +1596,13 @@ function cleanupSunkShipHits() {
         if (ship.sunk) {
             // Remove this ship's coordinates from the hit stack
             aiHitStack = aiHitStack.filter(hit => {
-                return !ship.coords.some(coord => 
+                return !ship.coords.some(coord =>
                     coord.row === hit.row && coord.col === hit.col
                 );
             });
         }
     }
-    
+
     // If all tracked hits were from sunk ships, clear the target queue too
     if (aiHitStack.length === 0) {
         aiTargetQueue = [];
@@ -1615,26 +1627,26 @@ function showMainMenu() {
     BattlePresentation.clearEffects();
     stopAutoScan();
     clearAllHighlights();
-    
+
     // Hide pause button
     const pauseBtn = document.getElementById('pauseButton');
     if (pauseBtn) pauseBtn.style.display = 'none';
-    
+
     // Hide all game screens
     document.getElementById('settingsScreen')?.classList.add('hidden');
     document.getElementById('placementScreen')?.classList.add('hidden');
     document.getElementById('attackPhaseScreen')?.classList.add('hidden');
     document.getElementById('defensePhaseScreen')?.classList.add('hidden');
     document.getElementById('coverScreen')?.classList.add('hidden');
-    
+
     // Show main menu
     document.getElementById('mainMenuScreen').classList.remove('hidden');
-    
+
     // Reset scanning state for main menu
     scanState.mode = 'main-menu';
     scanState.scanIndex = -1;
     updateMainMenuButtonsList();
-    
+
     speak("Benny's Battle Boats. Main menu.");
     startAutoScan();
 }
@@ -1642,25 +1654,25 @@ function showMainMenu() {
 function showSettings() {
     stopAutoScan();
     clearAllHighlights();
-    
+
     // Hide other screens
     document.getElementById('mainMenuScreen')?.classList.add('hidden');
     document.getElementById('placementScreen')?.classList.add('hidden');
     document.getElementById('attackPhaseScreen')?.classList.add('hidden');
     document.getElementById('defensePhaseScreen')?.classList.add('hidden');
     document.getElementById('coverScreen')?.classList.add('hidden');
-    
+
     // Show settings
     document.getElementById('settingsScreen').classList.remove('hidden');
-    
+
     // Update settings display
     updateSettingsDisplay();
-    
+
     // Reset scanning state for settings
     scanState.mode = 'settings-menu';
     scanState.scanIndex = -1;
     updateSettingsButtonsList();
-    
+
     speak('Settings menu. Press Space to scan options.');
     startAutoScan();
 }
@@ -1670,19 +1682,19 @@ function showGame(mode) {
     gameMode = mode;
     stopAutoScan();
     clearAllHighlights();
-    
+
     // Reset game state
     resetGameState();
-    
+
     // Initialize player data
     initPlayerData();
-    
+
     // In 2P mode, show cover screen first so Player 2 looks away
     if (mode === '2p') {
         showCoverScreen(2, 1, 'player1-placement');
         return;
     }
-    
+
     // 1P mode - go directly to placement
     showPlacementScreen();
 }
@@ -1694,36 +1706,36 @@ function showPlacementScreen() {
     document.getElementById('attackPhaseScreen').classList.add('hidden');
     document.getElementById('defensePhaseScreen').classList.add('hidden');
     document.getElementById('coverScreen').classList.add('hidden');
-    
+
     // Show placement screen
     document.getElementById('placementScreen').classList.remove('hidden');
-    
+
     // Show pause button
     const pauseBtn = document.getElementById('pauseButton');
     if (pauseBtn) pauseBtn.style.display = 'flex';
-    
+
     // Show menu buttons for placement phase
     const menuButtons = document.getElementById('menuButtons');
     if (menuButtons) menuButtons.classList.remove('hidden');
-    
+
     // Initialize placement board
     placementBoard = document.getElementById('placementBoard');
     initBoardArrays();
     createGrid(placementBoard, true);
     randomizeAllShips();
     updateShipDisplay();
-    
+
     // Update placement indicator
     const indicator = document.getElementById('placementIndicator');
     if (indicator) {
         indicator.textContent = gameMode === '2p' ? `Player ${currentPlayer} - Place Your Ships` : 'Place Your Ships';
     }
-    
+
     // Reset scanning for game buttons
     scanState.mode = 'buttons';
     scanState.scanIndex = -1;
     updateMenuButtonsList();
-    
+
     updateStatus('Ships randomized! Press Space to scan, Enter to select.');
     speak(gameMode === '2p' ? `Player ${currentPlayer}, place your ships.` : 'Ships randomized. Press Space to scan buttons.');
     startAutoScan();
@@ -1740,14 +1752,14 @@ function initPlayerData() {
         sunk: false,
         coords: []
     }));
-    
-    player1.cells = Array.from({ length: 10 }, () => 
+
+    player1.cells = Array.from({ length: 10 }, () =>
         Array.from({ length: 10 }, () => ({ occupied: false, hit: false, miss: false }))
     );
-    player1.attacks = Array.from({ length: 10 }, () => 
+    player1.attacks = Array.from({ length: 10 }, () =>
         Array.from({ length: 10 }, () => ({ fired: false, hit: false }))
     );
-    
+
     player2.ships = shipSpecs.map(spec => ({
         id: spec.id,
         label: spec.label,
@@ -1757,14 +1769,14 @@ function initPlayerData() {
         sunk: false,
         coords: []
     }));
-    
-    player2.cells = Array.from({ length: 10 }, () => 
+
+    player2.cells = Array.from({ length: 10 }, () =>
         Array.from({ length: 10 }, () => ({ occupied: false, hit: false, miss: false }))
     );
-    player2.attacks = Array.from({ length: 10 }, () => 
+    player2.attacks = Array.from({ length: 10 }, () =>
         Array.from({ length: 10 }, () => ({ fired: false, hit: false }))
     );
-    
+
     // Set current player's data as active
     currentPlayer = 1;
     ships = player1.ships;
@@ -1786,7 +1798,7 @@ function resetGameState() {
     placementOrientation = 'horizontal';
     currentPlayer = 1;
     gamePhase = 'attack';
-    
+
     // Reset AI targeting state
     aiTargetQueue = [];
     aiHitStack = [];
@@ -1797,13 +1809,13 @@ function returnToMainMenu() {
     document.getElementById('pauseModal').style.display='none';
     // Hide game over modal if showing
     hideGameOverModal();
-    
+
     // Hide all phase screens
     document.getElementById('attackPhaseScreen')?.classList.add('hidden');
     document.getElementById('defensePhaseScreen')?.classList.add('hidden');
     document.getElementById('coverScreen')?.classList.add('hidden');
     document.getElementById('placementScreen')?.classList.add('hidden');
-    
+
     // Reset everything and show main menu
     resetGameState();
     showMainMenu();
@@ -1817,7 +1829,7 @@ function exitGame() {
         if (window.parent && window.parent !== window) {
             window.parent.postMessage({ action: 'focusBackButton' }, '*');
         } else {
-            window.location.href = '../../../index.html';
+            window.location.href = '/bennyshub/index.html';
         }
     }, 500);
 }
@@ -1828,7 +1840,7 @@ function updateMainMenuButtonsList() {
     const twoPlayerBtn = document.getElementById('twoPlayerBtn');
     const settingsBtn = document.getElementById('settingsBtn');
     const exitBtn = document.getElementById('exitBtn');
-    
+
     if (onePlayerBtn) scanState.mainMenuButtons.push({ element: onePlayerBtn, label: '1 Player', action: '1p' });
     if (twoPlayerBtn) scanState.mainMenuButtons.push({ element: twoPlayerBtn, label: '2 Players', action: '2p' });
     if (settingsBtn) scanState.mainMenuButtons.push({ element: settingsBtn, label: 'Settings', action: 'settings' });
@@ -1845,9 +1857,9 @@ function updateSettingsButtonsList() {
     const autoScanBtn = document.getElementById('autoScanBtn');
     const scanSpeedBtn = document.getElementById('scanSpeedBtn');
     const backBtn = document.getElementById('settingsBackBtn');
-    
+
     const autoScanOn = window.NarbeScanManager ? window.NarbeScanManager.getSettings().autoScan : false;
-    
+
     if (ttsBtn) scanState.settingsButtons.push({ element: ttsBtn, label: `TTS: ${(window.NarbeVoiceManager ? NarbeVoiceManager.getSettings().ttsEnabled : settings.tts) ? 'On' : 'Off'}`, action: 'tts' });
     if (soundBtn) scanState.settingsButtons.push({ element: soundBtn, label: `Sound: ${settings.sound ? 'On' : 'Off'}`, action: 'sound' });
     if (themeBtn) scanState.settingsButtons.push({ element: themeBtn, label: `Theme: ${themes[settings.themeIndex].name}`, action: 'theme' });
@@ -1858,7 +1870,9 @@ function updateSettingsButtonsList() {
     if (backBtn) scanState.settingsButtons.push({ element: backBtn, label: 'Back', action: 'back' });
     const extra = [
         {element:document.getElementById('motionBtn'),action:'motion'},
-        {element:document.getElementById('volumeBtn'),action:'volume'}
+        {element:document.getElementById('volumeBtn'),action:'volume'},
+        {element:document.getElementById('experienceBtn'),action:'experience'},
+        {element:document.getElementById('contrastBtn'),action:'contrast'}
     ];
     scanState.settingsButtons.splice(2,0,...extra.map(item=>({...item,label:item.element.textContent})));
 }
@@ -1876,31 +1890,31 @@ function resetForNewGame() {
     movingShip = false;
     currentShipIndex = 0;
     placementOrientation = 'horizontal';
-    
+
     // Reset AI targeting state
     aiTargetQueue = [];
     aiHitStack = [];
-    
+
     initBoardArrays();
     createGrid(playerBoard, true);
     randomizeAllShips();
-    
+
     const menuButtons = document.getElementById('menuButtons');
     if (menuButtons) menuButtons.classList.remove('hidden');
-    
+
     const startBtn = document.getElementById('startGameBtn');
     if (startBtn) startBtn.textContent = 'Launch Battle';
-    
+
     updateTurnIndicator();
     updateStatus('Ships randomized! Press Space to scan, Enter to select.');
-    
+
     // Reset scanning state
     scanState.mode = 'buttons';
     scanState.scanIndex = -1;
     scanState.rowIndex = -1;
     scanState.cellIndex = -1;
     clearAllHighlights();
-    
+
     speak('New game. Ships randomized. Press Space to scan buttons.');
     startAutoScan();
 }
@@ -1910,24 +1924,24 @@ document.addEventListener('DOMContentLoaded', () => {
     // Load settings first
     loadSettings();
     setupEffectsSettings();
-    
+
     // Get DOM references
     placementBoard = document.getElementById('placementBoard');
     attackGrid = document.getElementById('attackGrid');
     defenseGrid = document.getElementById('defenseGrid');
     statusText = document.getElementById('statusText');
-    
+
     // Main menu button handlers
     const onePlayerBtn = document.getElementById('onePlayerBtn');
     const twoPlayerBtn = document.getElementById('twoPlayerBtn');
     const settingsBtn = document.getElementById('settingsBtn');
     const exitBtn = document.getElementById('exitBtn');
-    
+
     if (onePlayerBtn) onePlayerBtn.addEventListener('click', () => showGame('1p'));
     if (twoPlayerBtn) twoPlayerBtn.addEventListener('click', () => showGame('2p'));
     if (settingsBtn) settingsBtn.addEventListener('click', showSettings);
     if (exitBtn) exitBtn.addEventListener('click', exitGame);
-    
+
     // Settings button handlers
     const ttsBtn = document.getElementById('ttsBtn');
     const soundBtn = document.getElementById('soundBtn');
@@ -1937,7 +1951,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const autoScanBtn = document.getElementById('autoScanBtn');
     const scanSpeedBtn = document.getElementById('scanSpeedBtn');
     const settingsBackBtn = document.getElementById('settingsBackBtn');
-    
+
     if (ttsBtn) ttsBtn.addEventListener('click', toggleTTS);
     if (soundBtn) soundBtn.addEventListener('click', toggleSound);
     if (themeBtn) themeBtn.addEventListener('click', cycleTheme);
@@ -1946,22 +1960,22 @@ document.addEventListener('DOMContentLoaded', () => {
     if (autoScanBtn) autoScanBtn.addEventListener('click', toggleAutoScan);
     if (scanSpeedBtn) scanSpeedBtn.addEventListener('click', cycleScanSpeed);
     if (settingsBackBtn) settingsBackBtn.addEventListener('click', goBackFromSettings);
-    
+
     // Game button handlers
     const backToMenuBtn = document.getElementById('backToMenuBtn');
     const randomizeBtn = document.getElementById('randomizeBtn');
     const startGameBtn = document.getElementById('startGameBtn');
-    
+
     // Modal button handlers
     const rotateShipModalBtn = document.getElementById('rotateShipModalBtn');
     const moveShipModalBtn = document.getElementById('moveShipModalBtn');
     const cancelShipModalBtn = document.getElementById('cancelShipModalBtn');
-    
+
     // Game over button handler
     const gameOverOkBtn = document.getElementById('gameOverOkBtn');
     if (gameOverOkBtn) gameOverOkBtn.addEventListener('click', returnToMainMenu);
     document.getElementById('playAgainBtn').addEventListener('click',()=>showGame(gameMode));
-    
+
     // Pause modal button handlers
     const pauseContinueBtn = document.getElementById('pauseContinueBtn');
     const pauseSettingsBtn = document.getElementById('pauseSettingsBtn');
@@ -1972,11 +1986,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (pauseSettingsBtn) pauseSettingsBtn.addEventListener('click', showSettingsFromPause);
     if (pauseMainMenuBtn) pauseMainMenuBtn.addEventListener('click', returnToMainMenuFromPause);
     if (pauseHelpBtn) pauseHelpBtn.addEventListener('click', requestHelp);
-    
+
     // Pause button in corner (clickable icon)
     const pauseButton = document.getElementById('pauseButton');
     if (pauseButton) pauseButton.addEventListener('click', showPauseModal);
-    
+
     // Pause settings buttons (inside pause modal)
     const pauseTtsBtn = document.getElementById('pauseTtsBtn');
     const pauseSoundBtn = document.getElementById('pauseSoundBtn');
@@ -1985,7 +1999,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const pauseHighlightColorBtn = document.getElementById('pauseHighlightColorBtn');
     const pauseScanSpeedBtn = document.getElementById('pauseScanSpeedBtn');
     const pauseSettingsBackBtn = document.getElementById('pauseSettingsBackBtn');
-    
+
     if (pauseTtsBtn) pauseTtsBtn.addEventListener('click', () => { toggleTTS(); updatePauseSettingsDisplay(); });
     if (pauseSoundBtn) pauseSoundBtn.addEventListener('click', () => { toggleSound(); updatePauseSettingsDisplay(); });
     if (pauseThemeBtn) pauseThemeBtn.addEventListener('click', () => { cycleTheme(); updatePauseSettingsDisplay(); });
@@ -1993,11 +2007,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (pauseHighlightColorBtn) pauseHighlightColorBtn.addEventListener('click', () => { cycleHighlightColor(); updatePauseSettingsDisplay(); });
     if (pauseScanSpeedBtn) pauseScanSpeedBtn.addEventListener('click', () => { cycleScanSpeed(); updatePauseSettingsDisplay(); });
     if (pauseSettingsBackBtn) pauseSettingsBackBtn.addEventListener('click', goBackToPauseMenu);
-    
+
     // Cover screen ready button
     const coverReadyBtn = document.getElementById('coverReadyBtn');
     if (coverReadyBtn) coverReadyBtn.addEventListener('click', onCoverReady);
-    
+
     if (backToMenuBtn) backToMenuBtn.addEventListener('click', showMainMenu);
     if (randomizeBtn) randomizeBtn.addEventListener('click', randomizeAllShips);
     if (rotateShipModalBtn) rotateShipModalBtn.addEventListener('click', rotateFromModal);
@@ -2011,22 +2025,22 @@ document.addEventListener('DOMContentLoaded', () => {
             startGame();
         }
     });
-    
+
     // =========================================
     // SCANNING SETUP
     // =========================================
     setupScanningInput();
-    
+
     // Subscribe to scan manager setting changes
     if (window.NarbeScanManager) {
         window.NarbeScanManager.subscribe(() => {
             restartAutoScan();
         });
     }
-    
+
     // Update settings display
     updateSettingsDisplay();
-    
+
     // Start with main menu
     showMainMenu();
 });
@@ -2039,18 +2053,18 @@ function updateMenuButtonsList() {
     const backToMenuBtn = document.getElementById('backToMenuBtn');
     const randomizeBtn = document.getElementById('randomizeBtn');
     const startGameBtn = document.getElementById('startGameBtn');
-    
+
     if (backToMenuBtn && backToMenuBtn.offsetParent !== null) {
         scanState.menuButtons.push({ element: backToMenuBtn, label: 'Back to Main Menu', action: 'back' });
     }
-    
+
     if (randomizeBtn && randomizeBtn.offsetParent !== null) {
         scanState.menuButtons.push({ element: randomizeBtn, label: 'Randomize Ships', action: 'randomize' });
     }
-    
+
     // Add virtual "Select Ship" button to scan ships for modification
     scanState.menuButtons.push({ element: null, label: 'Select Ship to Modify', action: 'selectShip' });
-    
+
     if (startGameBtn && startGameBtn.offsetParent !== null) {
         scanState.menuButtons.push({ element: startGameBtn, label: 'Launch Battle', action: 'start' });
     }
@@ -2065,11 +2079,11 @@ function setupScanningInput() {
     // Use window instead of document for better iframe compatibility
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
-    
+
     // Listen for postMessage from parent hub (web app iframe support)
     window.addEventListener('message', (event) => {
         if (!event.data || !event.data.type) return;
-        
+
         // Handle input messages from parent hub
         if (event.data.type === 'gamehub-input-down') {
             const action = event.data.action?.toLowerCase();
@@ -2101,14 +2115,10 @@ function setupScanningInput() {
             } else if (action === 'enter' || action === 'select' || action === 'return') {
                 selectCurrentItem();
             }
-        } else if (event.data.type === 'narbe-voice-settings-changed') {
-            // Handle voice settings from hub
-            if (window.NarbeVoiceManager && event.data.settings) {
-                window.NarbeVoiceManager.applySettings(event.data.settings);
-            }
         }
+        // platform.js already receives Hub voice changes. Never write them back from here.
     });
-    
+
     // Handle input cancelled events from scan-manager (anti-tremor)
     document.addEventListener('narbe-input-cancelled', (e) => {
         if (e.detail && (e.detail.key === ' ' || e.detail.code === 'Space')) {
@@ -2122,7 +2132,7 @@ function setupScanningInput() {
                 scanState.spaceRepeatInterval = null;
             }
             scanState.spaceHeld = false;
-            
+
             // Rejected releases never perform a choice action.
         }
         if (e.detail && (e.detail.key === 'Enter' || e.detail.code === 'Enter' || e.detail.code === 'NumpadEnter')) {
@@ -2133,7 +2143,7 @@ function setupScanningInput() {
             }
             scanState.enterHeld = false;
             scanState.enterLongTriggered = false;
-            
+
 
         }
     });
@@ -2141,18 +2151,18 @@ function setupScanningInput() {
 
 function handleKeyDown(e) {
     if (e.repeat) return;
-    
+
     // Anti-tremor: check minimum time between inputs
     const now = Date.now();
     // Shared input guard already filters presses; do not apply a second local gate.
-    
+
     if (e.code === 'Space') {
         e.preventDefault();
         if (!scanState.spaceHeld && !scanState.spaceTimer && !scanState.spaceRepeatInterval) {
             scanState.lastInputTime = now;
             scanState.spaceHeld = true;
             scanState.spaceStartTime = Date.now();
-            
+
             // Set up long press for backward scanning
             scanState.spaceTimer = setTimeout(() => {
                 startBackwardScanLoop();
@@ -2165,7 +2175,7 @@ function handleKeyDown(e) {
             scanState.lastInputTime = now;
             scanState.enterHeld = true;
             scanState.enterStartTime = Date.now();
-            
+
             // During gameplay (attack phase only), set up 5-second hold for pause menu
             // Don't allow pause during defense phase (enemy's turn)
             if ((scanState.mode === 'game-row' || scanState.mode === 'game-cell') && gamePhase === 'attack') {
@@ -2258,13 +2268,13 @@ function handleKeyUp(e) {
         e.preventDefault();
         clearTimeout(scanState.spaceTimer);
         scanState.spaceTimer = null;
-        
+
         const wasBackwardScanning = scanState.spaceRepeatInterval !== null;
         if (scanState.spaceRepeatInterval) {
             clearInterval(scanState.spaceRepeatInterval);
             scanState.spaceRepeatInterval = null;
         }
-        
+
         // Perform forward scan on space release (unless we were backward scanning)
         if (!wasBackwardScanning) {
             scanForward();
@@ -2277,7 +2287,7 @@ function handleKeyUp(e) {
             clearTimeout(scanState.enterTimer);
             scanState.enterTimer = null;
         }
-        
+
         // Perform selection on enter release (unless long press already triggered)
         if (!scanState.enterLongTriggered) {
             selectCurrentItem();
@@ -2341,7 +2351,7 @@ function isAutoScanEnabled() {
 // =========================================
 function startAutoScan() {
     stopAutoScan();
-    
+
     if (isAutoScanEnabled()) {
         const interval = getScanInterval();
         scanState.autoScanTimer = setInterval(() => {
@@ -2367,9 +2377,9 @@ function restartAutoScan() {
 function scanForward() {
     // Block scanning during defense phase (enemy's turn) in active game, except for pause menus
     if (gameStarted && gamePhase === 'defense' && scanState.mode !== 'pause' && scanState.mode !== 'pause-settings') return;
-    
+
     playSound('scan');
-    
+
     switch (scanState.mode) {
         case 'main-menu':
             scanMainMenuForward();
@@ -2413,16 +2423,16 @@ function scanForward() {
             scanPauseSettingsForward();
             break;
     }
-    
+
     restartAutoScan();
 }
 
 function scanBackward() {
     // Block scanning during defense phase (enemy's turn) in active game, except for pause menus
     if (gameStarted && gamePhase === 'defense' && scanState.mode !== 'pause' && scanState.mode !== 'pause-settings') return;
-    
+
     playSound('scan');
-    
+
     switch (scanState.mode) {
         case 'main-menu':
             scanMainMenuBackward();
@@ -2474,7 +2484,7 @@ function scanBackward() {
 function scanMainMenuForward() {
     updateMainMenuButtonsList();
     if (scanState.mainMenuButtons.length === 0) return;
-    
+
     scanState.scanIndex = (scanState.scanIndex + 1) % scanState.mainMenuButtons.length;
     highlightMainMenuButton();
     announceCurrentItem();
@@ -2483,7 +2493,7 @@ function scanMainMenuForward() {
 function scanMainMenuBackward() {
     updateMainMenuButtonsList();
     if (scanState.mainMenuButtons.length === 0) return;
-    
+
     if (scanState.scanIndex < 0) scanState.scanIndex = 0; // nothing highlighted yet: wrap to the last item
     scanState.scanIndex = (scanState.scanIndex - 1 + scanState.mainMenuButtons.length) % scanState.mainMenuButtons.length;
     highlightMainMenuButton();
@@ -2492,7 +2502,7 @@ function scanMainMenuBackward() {
 
 function highlightMainMenuButton() {
     clearAllHighlights();
-    
+
     if (scanState.scanIndex >= 0 && scanState.scanIndex < scanState.mainMenuButtons.length) {
         const btn = scanState.mainMenuButtons[scanState.scanIndex].element;
         if (btn) btn.classList.add('scan-highlight');
@@ -2505,7 +2515,7 @@ function highlightMainMenuButton() {
 function scanSettingsMenuForward() {
     updateSettingsButtonsList();
     if (scanState.settingsButtons.length === 0) return;
-    
+
     scanState.scanIndex = (scanState.scanIndex + 1) % scanState.settingsButtons.length;
     highlightSettingsButton();
     announceCurrentItem();
@@ -2514,7 +2524,7 @@ function scanSettingsMenuForward() {
 function scanSettingsMenuBackward() {
     updateSettingsButtonsList();
     if (scanState.settingsButtons.length === 0) return;
-    
+
     if (scanState.scanIndex < 0) scanState.scanIndex = 0; // nothing highlighted yet: wrap to the last item
     scanState.scanIndex = (scanState.scanIndex - 1 + scanState.settingsButtons.length) % scanState.settingsButtons.length;
     highlightSettingsButton();
@@ -2523,7 +2533,7 @@ function scanSettingsMenuBackward() {
 
 function highlightSettingsButton() {
     clearAllHighlights();
-    
+
     if (scanState.scanIndex >= 0 && scanState.scanIndex < scanState.settingsButtons.length) {
         const btn = scanState.settingsButtons[scanState.scanIndex].element;
         if (btn) btn.classList.add('scan-highlight');
@@ -2536,7 +2546,7 @@ function highlightSettingsButton() {
 function scanGameOverForward() {
     updateGameOverButtonsList();
     if (scanState.gameOverButtons.length === 0) return;
-    
+
     scanState.scanIndex = (scanState.scanIndex + 1) % scanState.gameOverButtons.length;
     highlightGameOverButton();
     announceCurrentItem();
@@ -2545,7 +2555,7 @@ function scanGameOverForward() {
 function scanGameOverBackward() {
     updateGameOverButtonsList();
     if (scanState.gameOverButtons.length === 0) return;
-    
+
     if (scanState.scanIndex < 0) scanState.scanIndex = 0; // nothing highlighted yet: wrap to the last item
     scanState.scanIndex = (scanState.scanIndex - 1 + scanState.gameOverButtons.length) % scanState.gameOverButtons.length;
     highlightGameOverButton();
@@ -2554,7 +2564,7 @@ function scanGameOverBackward() {
 
 function highlightGameOverButton() {
     clearAllHighlights();
-    
+
     if (scanState.scanIndex >= 0 && scanState.scanIndex < scanState.gameOverButtons.length) {
         const btn = scanState.gameOverButtons[scanState.scanIndex].element;
         if (btn) btn.classList.add('scan-highlight');
@@ -2567,7 +2577,7 @@ function highlightGameOverButton() {
 function scanPauseForward() {
     updatePauseButtonsList();
     if (scanState.pauseButtons.length === 0) return;
-    
+
     scanState.scanIndex = (scanState.scanIndex + 1) % scanState.pauseButtons.length;
     highlightPauseButton();
     announceCurrentItem();
@@ -2576,7 +2586,7 @@ function scanPauseForward() {
 function scanPauseBackward() {
     updatePauseButtonsList();
     if (scanState.pauseButtons.length === 0) return;
-    
+
     if (scanState.scanIndex < 0) scanState.scanIndex = 0; // nothing highlighted yet: wrap to the last item
     scanState.scanIndex = (scanState.scanIndex - 1 + scanState.pauseButtons.length) % scanState.pauseButtons.length;
     highlightPauseButton();
@@ -2585,7 +2595,7 @@ function scanPauseBackward() {
 
 function highlightPauseButton() {
     clearAllHighlights();
-    
+
     if (scanState.scanIndex >= 0 && scanState.scanIndex < scanState.pauseButtons.length) {
         const btn = scanState.pauseButtons[scanState.scanIndex].element;
         if (btn) btn.classList.add('scan-highlight');
@@ -2598,7 +2608,7 @@ function highlightPauseButton() {
 function scanPauseSettingsForward() {
     updatePauseSettingsButtonsList();
     if (scanState.pauseSettingsButtons.length === 0) return;
-    
+
     scanState.scanIndex = (scanState.scanIndex + 1) % scanState.pauseSettingsButtons.length;
     highlightPauseSettingsButton();
     announceCurrentItem();
@@ -2607,7 +2617,7 @@ function scanPauseSettingsForward() {
 function scanPauseSettingsBackward() {
     updatePauseSettingsButtonsList();
     if (scanState.pauseSettingsButtons.length === 0) return;
-    
+
     if (scanState.scanIndex < 0) scanState.scanIndex = 0; // nothing highlighted yet: wrap to the last item
     scanState.scanIndex = (scanState.scanIndex - 1 + scanState.pauseSettingsButtons.length) % scanState.pauseSettingsButtons.length;
     highlightPauseSettingsButton();
@@ -2616,7 +2626,7 @@ function scanPauseSettingsBackward() {
 
 function highlightPauseSettingsButton() {
     clearAllHighlights();
-    
+
     if (scanState.scanIndex >= 0 && scanState.scanIndex < scanState.pauseSettingsButtons.length) {
         const btn = scanState.pauseSettingsButtons[scanState.scanIndex].element;
         if (btn) btn.classList.add('scan-highlight');
@@ -2628,7 +2638,7 @@ function highlightPauseSettingsButton() {
 // =========================================
 function highlightCoverButton() {
     clearAllHighlights();
-    
+
     // Cover screen only has one button - highlight the Ready button
     if (scanState.coverButtons && scanState.coverButtons.length > 0) {
         const btn = scanState.coverButtons[0].element;
@@ -2642,7 +2652,7 @@ function highlightCoverButton() {
 function scanMenuButtonsForward() {
     updateMenuButtonsList();
     if (scanState.menuButtons.length === 0) return;
-    
+
     scanState.scanIndex = (scanState.scanIndex + 1) % scanState.menuButtons.length;
     highlightMenuButton();
     announceCurrentItem();
@@ -2651,7 +2661,7 @@ function scanMenuButtonsForward() {
 function scanMenuButtonsBackward() {
     updateMenuButtonsList();
     if (scanState.menuButtons.length === 0) return;
-    
+
     if (scanState.scanIndex < 0) scanState.scanIndex = 0; // nothing highlighted yet: wrap to the last item
     scanState.scanIndex = (scanState.scanIndex - 1 + scanState.menuButtons.length) % scanState.menuButtons.length;
     highlightMenuButton();
@@ -2660,10 +2670,10 @@ function scanMenuButtonsBackward() {
 
 function highlightMenuButton() {
     clearAllHighlights();
-    
+
     // Use placementBoard during placement
     const board = placementBoard || playerBoard;
-    
+
     if (scanState.scanIndex >= 0 && scanState.scanIndex < scanState.menuButtons.length) {
         const item = scanState.menuButtons[scanState.scanIndex];
         if (item.element) {
@@ -2701,7 +2711,7 @@ function buildShipScanList() {
             });
         }
     });
-    
+
     // Add "Back" option to return to button scanning
     scanState.shipButtons.push({
         shipIndex: -1,
@@ -2714,7 +2724,7 @@ function buildShipScanList() {
 function scanShipsForward() {
     buildShipScanList();
     if (scanState.shipButtons.length === 0) return;
-    
+
     scanState.scanIndex = (scanState.scanIndex + 1) % scanState.shipButtons.length;
     highlightShip();
     announceCurrentItem();
@@ -2723,7 +2733,7 @@ function scanShipsForward() {
 function scanShipsBackward() {
     buildShipScanList();
     if (scanState.shipButtons.length === 0) return;
-    
+
     if (scanState.scanIndex < 0) scanState.scanIndex = 0; // nothing highlighted yet: wrap to the last item
     scanState.scanIndex = (scanState.scanIndex - 1 + scanState.shipButtons.length) % scanState.shipButtons.length;
     highlightShip();
@@ -2732,14 +2742,14 @@ function scanShipsBackward() {
 
 function highlightShip() {
     clearAllHighlights();
-    
+
     // Use placementBoard during placement
     const board = placementBoard || playerBoard;
     if (!board) return;
-    
+
     if (scanState.scanIndex >= 0 && scanState.scanIndex < scanState.shipButtons.length) {
         const shipData = scanState.shipButtons[scanState.scanIndex];
-        
+
         if (shipData.action === 'back') {
             // Highlight the menu buttons area for "Back" option
             const randomizeBtn = document.getElementById('randomizeBtn');
@@ -2767,7 +2777,7 @@ function updateModalButtonsList() {
     const rotateBtn = document.getElementById('rotateShipModalBtn');
     const moveBtn = document.getElementById('moveShipModalBtn');
     const cancelBtn = document.getElementById('cancelShipModalBtn');
-    
+
     if (rotateBtn) scanState.modalButtons.push({ element: rotateBtn, label: 'Rotate Ship' });
     if (moveBtn) scanState.modalButtons.push({ element: moveBtn, label: 'Move Ship' });
     if (cancelBtn) scanState.modalButtons.push({ element: cancelBtn, label: 'Cancel' });
@@ -2776,7 +2786,7 @@ function updateModalButtonsList() {
 function scanModalForward() {
     updateModalButtonsList();
     if (scanState.modalButtons.length === 0) return;
-    
+
     scanState.scanIndex = (scanState.scanIndex + 1) % scanState.modalButtons.length;
     highlightModalButton();
     announceCurrentItem();
@@ -2785,7 +2795,7 @@ function scanModalForward() {
 function scanModalBackward() {
     updateModalButtonsList();
     if (scanState.modalButtons.length === 0) return;
-    
+
     if (scanState.scanIndex < 0) scanState.scanIndex = 0; // nothing highlighted yet: wrap to the last item
     scanState.scanIndex = (scanState.scanIndex - 1 + scanState.modalButtons.length) % scanState.modalButtons.length;
     highlightModalButton();
@@ -2794,7 +2804,7 @@ function scanModalBackward() {
 
 function highlightModalButton() {
     clearAllHighlights();
-    
+
     if (scanState.scanIndex >= 0 && scanState.scanIndex < scanState.modalButtons.length) {
         const btn = scanState.modalButtons[scanState.scanIndex].element;
         btn.classList.add('scan-highlight');
@@ -2826,14 +2836,14 @@ function scanRowBackward() {
 
 function highlightRow() {
     clearAllHighlights();
-    
+
     // Deadzone: no highlighting
     if (scanState.rowIndex === -1) return;
-    
+
     // Use placementBoard during placement, otherwise playerBoard
     const board = placementBoard || playerBoard;
     if (!board) return;
-    
+
     // Highlight entire row (A-J)
     for (let col = 0; col < 10; col++) {
         const cell = board.querySelector(`.grid-cell[data-row="${scanState.rowIndex}"][data-col="${col}"]`);
@@ -2882,17 +2892,17 @@ function scanCellBackward() {
 
 function highlightCell() {
     clearAllHighlights();
-    
+
     // Use placementBoard during placement, otherwise playerBoard
     const board = placementBoard || playerBoard;
     if (!board) return;
-    
+
     // rowIndex = row (A-J), cellIndex = column (1-10)
     const cell = board.querySelector(`.grid-cell[data-row="${scanState.rowIndex}"][data-col="${scanState.cellIndex}"]`);
     if (cell) {
         cell.classList.add('scan-highlight');
     }
-    
+
     // Also show preview of ship placement
     previewShipPlacement(scanState.rowIndex, scanState.cellIndex);
 }
@@ -2901,18 +2911,18 @@ function previewShipPlacement(row, col) {
     // Use placementBoard during placement, otherwise playerBoard
     const board = placementBoard || playerBoard;
     if (!board) return;
-    
+
     // Clear previous previews
     board.querySelectorAll('.placement-preview').forEach(el => el.classList.remove('placement-preview'));
-    
+
     const ship = ships[currentShipIndex];
     const origin = getPlacementOrigin(row, col, ship.length, placementOrientation);
-    
+
     // Show preview cells
     for (let offset = 0; offset < ship.length; offset++) {
         const r = placementOrientation === 'vertical' ? origin.row + offset : origin.row;
         const c = placementOrientation === 'horizontal' ? origin.col + offset : origin.col;
-        
+
         if (r >= 0 && r < 10 && c >= 0 && c < 10) {
             const previewCell = board.querySelector(`.grid-cell[data-row="${r}"][data-col="${c}"]`);
             if (previewCell) {
@@ -2930,14 +2940,14 @@ function scanGameRowForward() {
     // Total of 11 virtual positions
     let currentVirtual = scanState.rowIndex === -1 ? 10 : scanState.rowIndex;
     let attempts = 0;
-    
+
     do {
         currentVirtual = (currentVirtual + 1) % 11;
         attempts++;
         // Stop if we've checked all positions (avoid infinite loop)
         if (attempts > 11) break;
     } while (currentVirtual !== 10 && isRowFullyFired(currentVirtual));
-    
+
     scanState.rowIndex = currentVirtual === 10 ? -1 : currentVirtual;
     highlightGameRow();
     announceCurrentItem();
@@ -2948,14 +2958,14 @@ function scanGameRowBackward() {
     // Total of 11 virtual positions
     let currentVirtual = scanState.rowIndex === -1 ? 10 : scanState.rowIndex;
     let attempts = 0;
-    
+
     do {
         currentVirtual = (currentVirtual - 1 + 11) % 11;
         attempts++;
         // Stop if we've checked all positions (avoid infinite loop)
         if (attempts > 11) break;
     } while (currentVirtual !== 10 && isRowFullyFired(currentVirtual));
-    
+
     scanState.rowIndex = currentVirtual === 10 ? -1 : currentVirtual;
     highlightGameRow();
     announceCurrentItem();
@@ -2973,17 +2983,17 @@ function isRowFullyFired(row) {
 
 function highlightGameRow() {
     clearAllHighlights();
-    
+
     // Deadzone: no highlighting
     if (scanState.rowIndex === -1) return;
-    
+
     // Highlight row on attack grid (where player fires) - only unfired cells
     const grid = attackGrid || playerBoard;
     if (!grid) return;
     for (let col = 0; col < 10; col++) {
         // Skip already fired cells
         if (isCellAlreadyFired(scanState.rowIndex, col)) continue;
-        
+
         const cell = grid.querySelector(`.grid-cell[data-row="${scanState.rowIndex}"][data-col="${col}"]`);
         if (cell) {
             cell.classList.add('row-highlight');
@@ -2998,12 +3008,12 @@ function scanGameCellForward() {
     // Find next unfired cell in row (scanning columns 1-10)
     const startIndex = scanState.cellIndex;
     let nextIndex = scanState.cellIndex + 1;
-    
+
     // Skip already fired cells
     while (nextIndex < 10 && isCellAlreadyFired(scanState.rowIndex, nextIndex)) {
         nextIndex++;
     }
-    
+
     if (nextIndex >= 10) {
         // Wrapped around or no more cells - go back to row mode
         scanState.mode = 'game-row';
@@ -3014,7 +3024,7 @@ function scanGameCellForward() {
         announceCurrentItem();
         return;
     }
-    
+
     scanState.cellIndex = nextIndex;
     highlightGameCell();
     announceCurrentItem();
@@ -3023,19 +3033,19 @@ function scanGameCellForward() {
 function scanGameCellBackward() {
     const startIndex = scanState.cellIndex;
     let nextIndex = scanState.cellIndex - 1;
-    
+
     // Skip already fired cells
     while (nextIndex >= 0 && isCellAlreadyFired(scanState.rowIndex, nextIndex)) {
         nextIndex--;
     }
-    
+
     if (nextIndex < 0) {
         // Wrap to column 10 (index 9) and continue scanning backward
         nextIndex = 9;
         while (nextIndex >= 0 && isCellAlreadyFired(scanState.rowIndex, nextIndex)) {
             nextIndex--;
         }
-        
+
         // If we've wrapped all the way back to start or no cells left, go to row mode
         if (nextIndex < 0 || nextIndex === startIndex) {
             scanState.mode = 'game-row';
@@ -3047,7 +3057,7 @@ function scanGameCellBackward() {
             return;
         }
     }
-    
+
     scanState.cellIndex = nextIndex;
     highlightGameCell();
     announceCurrentItem();
@@ -3062,12 +3072,12 @@ function isCellAlreadyFired(row, col) {
     } else {
         attacks = player1.attacks;
     }
-    
+
     // Check if this cell has been fired at (attacks is a 2D array)
     if (attacks && attacks[row] && attacks[row][col]) {
         return attacks[row][col].fired;
     }
-    
+
     // Fallback to old system
     const cell = enemyCells[row] && enemyCells[row][col];
     return cell ? (cell.hit || cell.miss) : false;
@@ -3075,7 +3085,7 @@ function isCellAlreadyFired(row, col) {
 
 function highlightGameCell() {
     clearAllHighlights();
-    
+
     // rowIndex = row (A-J), cellIndex = column (1-10)
     // Highlight on attack grid (where player fires)
     const grid = attackGrid || playerBoard;
@@ -3092,9 +3102,9 @@ function highlightGameCell() {
 function selectCurrentItem() {
     // Block selection during defense phase (enemy's turn) in active game, except for pause menus
     if (gameStarted && gamePhase === 'defense' && scanState.mode !== 'pause' && scanState.mode !== 'pause-settings') return;
-    
+
     playSound('select');
-    
+
     switch (scanState.mode) {
         case 'main-menu':
             selectMainMenuButton();
@@ -3148,7 +3158,7 @@ function selectCoverButton() {
 function selectPauseButton() {
     if (scanState.scanIndex >= 0 && scanState.scanIndex < scanState.pauseButtons.length) {
         const item = scanState.pauseButtons[scanState.scanIndex];
-        
+
         switch (item.action) {
             case 'continue':
                 hidePauseModal();
@@ -3169,8 +3179,10 @@ function selectPauseButton() {
 function selectPauseSettingsButton() {
     if (scanState.scanIndex >= 0 && scanState.scanIndex < scanState.pauseSettingsButtons.length) {
         const item = scanState.pauseSettingsButtons[scanState.scanIndex];
-        
+
         switch (item.action) {
+            case 'experience': changeView('experience'); break;
+            case 'contrast': changeView('highContrast'); break;
             case 'motion': cycleMotion(); break;
             case 'volume': cycleEffectsVolume(); break;
             case 'autoScan': toggleAutoScan(); break;
@@ -3229,8 +3241,10 @@ function selectMainMenuButton() {
 function selectSettingsButton() {
     if (scanState.scanIndex >= 0 && scanState.scanIndex < scanState.settingsButtons.length) {
         const item = scanState.settingsButtons[scanState.scanIndex];
-        
+
         switch (item.action) {
+            case 'experience': changeView('experience'); break;
+            case 'contrast': changeView('highContrast'); break;
             case 'motion': cycleMotion(); break;
             case 'volume': cycleEffectsVolume(); break;
             case 'tts':
@@ -3265,7 +3279,7 @@ function selectSettingsButton() {
                 goBackFromSettings();
                 break;
         }
-        
+
         // Re-highlight the current button after toggling
         highlightSettingsButton();
     }
@@ -3278,7 +3292,7 @@ function selectGameOverButton() {
 function selectMenuButton() {
     if (scanState.scanIndex >= 0 && scanState.scanIndex < scanState.menuButtons.length) {
         const item = scanState.menuButtons[scanState.scanIndex];
-        
+
         if (item.action === 'selectShip') {
             // Switch to ship selection mode
             enterShipSelectionMode();
@@ -3295,7 +3309,7 @@ function selectMenuButton() {
 function selectShip() {
     if (scanState.scanIndex >= 0 && scanState.scanIndex < scanState.shipButtons.length) {
         const shipData = scanState.shipButtons[scanState.scanIndex];
-        
+
         if (shipData.action === 'back') {
             // Return to button scanning mode
             scanState.mode = 'buttons';
@@ -3305,16 +3319,16 @@ function selectShip() {
             startAutoScan();
             return;
         }
-        
+
         currentShipIndex = shipData.shipIndex;
-        
+
         // Update orientation based on ship
         const ship = ships[currentShipIndex];
         if (ship.coords.length > 1) {
             const isHorizontal = ship.coords[0].row === ship.coords[1].row;
             placementOrientation = isHorizontal ? 'horizontal' : 'vertical';
         }
-        
+
         renderBoards();
         showShipActionModal(ship);
     }
@@ -3342,15 +3356,15 @@ function enterCellMode() {
 function placeShipAtCurrentCell() {
     const row = scanState.rowIndex;
     const col = scanState.cellIndex;
-    
+
     // Change mode BEFORE placing so renderBoards doesn't highlight the ship
     const previousMode = scanState.mode;
     scanState.mode = 'buttons';
-    
+
     if (placeShipAt(row, col)) {
         playSound('place');
         speak(`${ships[currentShipIndex].label} placed at ${getCellLabel(row, col)}.`);
-        
+
         // Return to button scanning
         scanState.scanIndex = -1;
         movingShip = false;
@@ -3379,15 +3393,15 @@ function enterGameCellMode() {
 function fireAtCurrentCell() {
     const row = scanState.rowIndex;
     const col = scanState.cellIndex;
-    
+
     if (isCellAlreadyFired(row, col)) {
         playSound('error');
         speak('Already fired here. Choose another cell.');
         return;
     }
-    
+
     fireAtEnemy(row, col);
-    
+
     // Return to row scanning
     scanState.mode = 'game-row';
     scanState.scanIndex = scanState.rowIndex;
@@ -3401,7 +3415,7 @@ function clearAllHighlights() {
     document.querySelectorAll('.scan-highlight').forEach(el => el.classList.remove('scan-highlight'));
     document.querySelectorAll('.row-highlight').forEach(el => el.classList.remove('row-highlight'));
     document.querySelectorAll('.placement-preview').forEach(el => el.classList.remove('placement-preview'));
-    
+
     // Restore status text if it was changed by pause highlight
     const statusEl = document.getElementById('statusText');
     if (statusEl && statusEl.textContent === '⏸ PAUSE') {
@@ -3418,7 +3432,7 @@ function clearAllHighlights() {
 // =========================================
 function announceCurrentItem() {
     let text = '';
-    
+
     switch (scanState.mode) {
         case 'main-menu':
             if (scanState.scanIndex >= 0 && scanState.scanIndex < scanState.mainMenuButtons.length) {
@@ -3479,7 +3493,7 @@ function announceCurrentItem() {
             }
             break;
     }
-    
+
     if (text) speak(text);
 }
 
@@ -3519,7 +3533,7 @@ let battlePaused = false;
 let battleFinished = false;
 
 function scheduleBattle(callback, delay, speechTicket = null) {
-    cancelBattleSequence();
+    cancelBattleSequence(true);
     const step={callback,remaining:delay,due:performance.now()+delay,
         speechPending:!!speechTicket?.finished,elapsed:false,speechTimeout:null};
     battlePending=step;
@@ -3554,13 +3568,15 @@ function runBattleStep() {
     battlePending=null;
     next();
 }
-function cancelBattleSequence() {
+function cancelBattleSequence(keepView = false) {
+    if (!keepView) OceanView.close();
     clearTimeout(battleTimer);
     clearTimeout(battlePending?.speechTimeout);
     battleTimer=null;
     battlePending=null;
 }
 function pauseBattleSequence() {
+    OceanView.close();
     if (battlePaused) return;
     battlePaused=true;
     if(battlePending) battlePending.remaining=Math.max(0,battlePending.due-performance.now());
@@ -3587,6 +3603,10 @@ function resolveShot(cell, fleet, row, col) {
     ship.sunk=ship.coords.every(c=>c.hit);
     return {type:ship.sunk?'sunk':'hit',ship};
 }
+function resultDelay(type,classicTime) {
+    if (type==='sunk') return 2200;
+    return settings.experience==='immersive'?1750:classicTime;
+}
 function presentShot(side, grid, row, col, result) {
     BattlePresentation.impact(grid,row,col,result.type);
     BattlePresentation.report(side,row,col,result.type,result.ship?.label);
@@ -3595,9 +3615,37 @@ function presentShot(side, grid, row, col, result) {
         ? (side==='attack'?'You sank their ':'Your ')+result.ship.label+(side==='attack'?'!':' was sunk!')
         : result.type==='hit' ? (side==='attack'?'Direct hit!':'Your ship was hit!') : (side==='attack'?'Miss. Open water.':'Enemy missed.');
     document.getElementById(side+'StatusText').textContent=label+' — '+text;
+    // Rules have already resolved exactly once. The camera knows only the public
+    // outcome. Leaving the view never runs a step or bypasses narration.
+    if (settings.experience==='immersive') {
+        try {
+            OceanView.show(result.type,label,side,BattlePresentation.reduced,resultDelay(result.type)-320);
+        } catch {
+            OceanView.close(); // A failed canvas leaves the persistent board and report.
+        }
+    }
     return speak(label+'. '+text);
 }
+function applyView() {
+    document.body.dataset.experience=settings.experience;
+    document.body.classList.toggle('high-contrast',settings.highContrast);
+}
+function changeView(key) {
+    if (key==='experience') settings.experience=settings.experience==='classic'?'immersive':'classic';
+    else settings.highContrast=!settings.highContrast;
+    applyView();
+    saveSettings();
+    updateSettingsDisplay();
+    updatePauseSettingsDisplay();
+    speak(document.getElementById(key==='experience'?'experienceBtn':'contrastBtn').textContent);
+}
 function updateEffectsSettings() {
+    for (const id of ['experienceBtn','pauseExperienceBtn']) {
+        document.getElementById(id).textContent='Experience: '+(settings.experience==='immersive'?'Immersive 3D':'Classic 2D');
+    }
+    for (const id of ['contrastBtn','pauseContrastBtn']) {
+        document.getElementById(id).textContent='High contrast: '+(settings.highContrast?'On':'Off');
+    }
     const motionLabel=settings.motion==='system'?'System':settings.motion==='reduced'?'Reduced':'Full';
     for(const id of ['motionBtn','pauseMotionBtn']) {
         const el=document.getElementById(id);
@@ -3632,6 +3680,8 @@ function cycleEffectsVolume() {
     speak(document.getElementById('volumeBtn').textContent);
 }
 function setupEffectsSettings() {
+    for (const id of ['experienceBtn','pauseExperienceBtn']) document.getElementById(id).addEventListener('click',()=>changeView('experience'));
+    for (const id of ['contrastBtn','pauseContrastBtn']) document.getElementById(id).addEventListener('click',()=>changeView('highContrast'));
     for(const id of ['motionBtn','pauseMotionBtn']) document.getElementById(id).addEventListener('click',cycleMotion);
     for(const id of ['volumeBtn','pauseVolumeBtn']) document.getElementById(id).addEventListener('click',cycleEffectsVolume);
     document.getElementById('pauseAutoScanBtn').addEventListener('click',toggleAutoScan);

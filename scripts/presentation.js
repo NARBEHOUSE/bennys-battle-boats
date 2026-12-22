@@ -30,9 +30,8 @@ window.BattlePresentation = (() => {
         if (reduced) document.querySelectorAll('.shot-effect, .shot-tracer').forEach(el => el.remove());
     }
     // Share of the effects volume per sound; anything not listed plays at .8.
-    // Under the TTS voice (2026-12-08): launch, hit, miss and sunk were .8. The built-in
-    // sounds (select, place, error, win, lose) already sit under it at .8 here.
-    const SOUND_LEVEL = {scan:.22, launch:.56, hit:.41, miss:.56, sunk:.36};
+    // Under the TTS voice (2026-12-08): every listed sound but scan was .8.
+    const SOUND_LEVEL = {scan:.22, launch:.56, hit:.41, miss:.56, sunk:.36, select:.56, place:.29, win:.34, lose:.34};
     function sound(type) {
         if (!window.SafeAudio) return;
         const name = ({scan:'hover', place:'score', error:'bust'})[type] || type;
@@ -177,7 +176,6 @@ window.BattlePresentation = (() => {
     document.addEventListener('DOMContentLoaded',()=>{
         soundNames.forEach(name=>window.SafeAudio?.preload('boats-'+name,'audio/'+name+'.wav'));
         ['hover','select','score','bust','win','lose'].forEach(name=>window.SafeAudio?.preload(name));
-        document.getElementById('heroShip').innerHTML=shipSVG({id:'battleship',length:4});
     });
     return {configure,sound,shipSVG,renderFleet,launch,impact,report,stats,fleetStatus,reset,clearEffects,
         get reduced(){return reduced;}};
