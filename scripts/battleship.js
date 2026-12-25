@@ -210,7 +210,10 @@ function toggleAutoScan() {
     // Toggle via scan-manager
     if (window.NarbeScanManager) {
         const currentSettings = window.NarbeScanManager.getSettings();
-        window.NarbeScanManager.updateSettings({ autoScan: !currentSettings.autoScan });
+        if (window.NarbeScanManager.updateSettings({ autoScan: !currentSettings.autoScan }, {refresh() {
+            updateSettingsDisplay();
+            updatePauseSettingsDisplay();
+        }})) return;
     }
     updateSettingsDisplay();
     const isOn = window.NarbeScanManager ? window.NarbeScanManager.getSettings().autoScan : false;
@@ -734,7 +737,7 @@ function moveFromModal() {
     scanState.mode = 'row';
     scanState.rowIndex = -1;  // Start in deadzone so first scan goes to row A
     clearAllHighlights();
-    speak(`Moving ${ships[currentShipIndex].label}. Scan rows with Space. Press Enter to select row.`);
+    speak(`Moving ${ships[currentShipIndex].label}. Choose a row. ${window.NarbeSwitchInput.menuHint()}`);
     updateStatus(`Scan rows to place ${ships[currentShipIndex].label}.`);
     startAutoScan();
 }
@@ -1350,7 +1353,7 @@ function showSettingsFromPause() {
     scanState.scanIndex = -1;
     updatePauseSettingsButtonsList();
 
-    speak('Settings. Press Space to scan options.');
+    speak('Settings. ' + window.NarbeSwitchInput.menuHint());
     startAutoScan();
 }
 
@@ -1673,7 +1676,7 @@ function showSettings() {
     scanState.scanIndex = -1;
     updateSettingsButtonsList();
 
-    speak('Settings menu. Press Space to scan options.');
+    speak('Settings menu. ' + window.NarbeSwitchInput.menuHint());
     startAutoScan();
 }
 
@@ -1736,8 +1739,8 @@ function showPlacementScreen() {
     scanState.scanIndex = -1;
     updateMenuButtonsList();
 
-    updateStatus('Ships randomized! Press Space to scan, Enter to select.');
-    speak(gameMode === '2p' ? `Player ${currentPlayer}, place your ships.` : 'Ships randomized. Press Space to scan buttons.');
+    updateStatus('Ships randomized! ' + window.NarbeSwitchInput.menuHint());
+    speak(gameMode === '2p' ? `Player ${currentPlayer}, place your ships.` : 'Ships randomized. ' + window.NarbeSwitchInput.menuHint());
     startAutoScan();
 }
 
@@ -1906,7 +1909,7 @@ function resetForNewGame() {
     if (startBtn) startBtn.textContent = 'Launch Battle';
 
     updateTurnIndicator();
-    updateStatus('Ships randomized! Press Space to scan, Enter to select.');
+    updateStatus('Ships randomized! ' + window.NarbeSwitchInput.menuHint());
 
     // Reset scanning state
     scanState.mode = 'buttons';
@@ -1915,7 +1918,7 @@ function resetForNewGame() {
     scanState.cellIndex = -1;
     clearAllHighlights();
 
-    speak('New game. Ships randomized. Press Space to scan buttons.');
+    speak('New game. Ships randomized. ' + window.NarbeSwitchInput.menuHint());
     startAutoScan();
 }
 
@@ -2031,9 +2034,19 @@ document.addEventListener('DOMContentLoaded', () => {
     // =========================================
     setupScanningInput();
 
+    function refreshSwitchHelp() {
+        const {scan, select, auto} = window.NarbeSwitchInput.hints();
+        const hint = (auto ? 'Auto Scan' : scan + ' to scan') + ' · ' + select + ' to choose';
+        const main = document.querySelector('.menu-controls');
+        if (main) main.textContent = hint + (auto ? '' : '. One switch? Turn on Auto Scan in Settings.');
+        for (const node of document.querySelectorAll('.scan-hint')) node.textContent = hint + '. Pause is in the row scan.';
+        document.getElementById('skipShot').textContent = 'Skip view · ' + select;
+    }
+    refreshSwitchHelp();
     // Subscribe to scan manager setting changes
     if (window.NarbeScanManager) {
         window.NarbeScanManager.subscribe(() => {
+            refreshSwitchHelp();
             restartAutoScan();
         });
     }
@@ -3349,7 +3362,7 @@ function enterCellMode() {
     }
     scanState.mode = 'cell';
     scanState.cellIndex = -1;
-    speak(`Row ${letters[scanState.rowIndex]} selected. Scan columns. Press Enter to place. Hold Enter to go back.`);
+    speak(`Row ${letters[scanState.rowIndex]} selected. Choose a column to place with ${window.NarbeSwitchInput.label('select')}. Choose Back to return to rows.`);
     window.classicChoice?.sync(); // Shared child group enters its first cell
 }
 
@@ -3386,7 +3399,7 @@ function enterGameCellMode() {
     }
     scanState.mode = 'game-cell';
     scanState.cellIndex = -1;
-    speak(`Row ${letters[scanState.rowIndex]} selected. Scan columns. Press Enter to fire. Hold Enter to go back.`);
+    speak(`Row ${letters[scanState.rowIndex]} selected. Choose a column to fire with ${window.NarbeSwitchInput.label('select')}. Choose Back to return to rows.`);
     window.classicChoice?.sync(); // Shared child group enters its first unfired cell
 }
 
@@ -3422,7 +3435,7 @@ function clearAllHighlights() {
         if (gameStarted) {
             statusEl.textContent = 'Your turn - scan rows to fire!';
         } else {
-            statusEl.textContent = 'Ships randomized! Press Space to scan, Enter to select.';
+            statusEl.textContent = 'Ships randomized! ' + window.NarbeSwitchInput.menuHint();
         }
     }
 }
@@ -3504,7 +3517,7 @@ function enterShipSelectionMode() {
     scanState.mode = 'ships';
     scanState.scanIndex = -1;
     buildShipScanList();
-    speak('Select a ship to modify. Press Space to scan ships.');
+    speak('Select a ship to modify. ' + window.NarbeSwitchInput.menuHint());
     startAutoScan();
 }
 
@@ -3512,7 +3525,7 @@ function enterRowScanMode() {
     scanState.mode = 'row';
     scanState.rowIndex = -1;  // Start in deadzone so first scan goes to row A
     clearAllHighlights();
-    speak('Scan rows. Press Enter to select row.');
+    speak('Choose a row. ' + window.NarbeSwitchInput.menuHint());
     startAutoScan();
 }
 

@@ -1,6 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <script src="/bennyshub/shared/switch-input.js?v=20261225"></script>
+  <script src="/bennyshub/shared/switch-runtime.js?v=20261225"></script>
+  <script src="/bennyshub/shared/aim-pause.js?v=20261225"></script>
+  <script src="/bennyshub/shared/shot.js?v=20261225"></script>
   <script src="/bennyshub/shared/usage-analytics.js" defer></script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -14,13 +18,13 @@
 </head>
 <body>
     <!-- Shared accessibility scripts -->
-<script src="/bennyshub/shared/platform.js"></script>
-    <script src="/bennyshub/shared/scan-status-badge.js"></script>
-    <script src="/bennyshub/shared/choice-scan.js"></script>
-<script src="/bennyshub/shared/choice-scan-adapter.js"></script>
+<script src="/bennyshub/shared/platform.js?v=20261225"></script>
+    <script src="/bennyshub/shared/scan-status-badge.js?v=20261225"></script>
+    <script src="/bennyshub/shared/choice-scan.js?v=20261225"></script>
+<script src="/bennyshub/shared/choice-scan-adapter.js?v=20261225"></script>
     <link rel="stylesheet" href="/bennyshub/shared/scan-status-badge.css">
-    <script src="/bennyshub/shared/scan-manager.js"></script>
-    <script src="/bennyshub/shared/voice-manager.js"></script>
+    <script src="/bennyshub/shared/scan-manager.js?v=20261225"></script>
+    <script src="/bennyshub/shared/voice-manager.js?v=20261225"></script>
     <script src="/bennyshub/shared/communication-channel.js"></script>
     <script src="/bennyshub/shared/communication-speech.js"></script>
     <script src="/bennyshub/shared/ios-audio-fix.js"></script>
@@ -36,7 +40,7 @@
                 <button id="twoPlayerBtn" class="menu-button">2 Players</button>
                 <button id="settingsBtn" class="menu-button">Settings</button>
                 <button id="exitBtn" class="menu-button">Exit</button>
-            <p class="menu-controls">Space to scan · Enter to choose<br>One switch? Turn on Auto Scan in Settings.</p>
+            <p class="menu-controls">Choose an option to begin.</p>
             </div>
 
         </div>
@@ -79,7 +83,7 @@
                             <button id="startGameBtn" class="start-game-btn" aria-label="Launch Battle">Launch Battle</button>
                         </div>
 
-                        <div class="status" id="statusText" aria-live="polite">Press Space to scan, Enter to select.</div>
+                        <div class="status" id="statusText" aria-live="polite">Choose a ship or start playing.</div>
                     </div>
                 </div>
             </section>
@@ -107,7 +111,7 @@
  <div class="battle-stats" id="attackStats"></div>
  <div class="board-legend"><span><i class="legend-hit">×</i>Hit</span><span><i class="legend-miss">○</i>Miss</span><span><i class="legend-sunk">▰</i>Sunk</span></div>
  <p class="tactical-note">A hit reveals damage. Sink a ship to uncover its full hull.</p>
- <p class="scan-hint">Space: scan · Enter: choose<br>Pause is in the row scan.</p>
+ <p class="scan-hint">Pause is in the row scan.</p>
 </aside>
                 <div class="status" id="attackStatusText" aria-live="polite">Scan rows to target enemy fleet.</div>
             </section>
@@ -135,7 +139,7 @@
  <div class="battle-stats" id="defenseStats"></div>
  <div class="board-legend"><span><i class="legend-hit">×</i>Hit</span><span><i class="legend-miss">○</i>Miss</span><span><i class="legend-sunk">▰</i>Sunk</span></div>
  <p class="tactical-note">Your ships stay visible. Every damaged section is marked.</p>
- <p class="scan-hint">Space: scan · Enter: choose<br>Pause is in the row scan.</p>
+ <p class="scan-hint">Pause is in the row scan.</p>
 </aside>
                 <div class="status" id="defenseStatusText" aria-live="polite">Enemy is targeting...</div>
             </section>
@@ -218,11 +222,11 @@
     <aside id="shotCamera" hidden aria-label="Shot result">
         <canvas id="shotView" aria-hidden="true"></canvas>
         <div class="shot-caption"><div id="shotLabel"></div><strong id="shotResult"></strong></div>
-        <button id="skipShot" type="button">Skip view · Enter</button>
+        <button id="skipShot" type="button">Skip view</button>
     </aside>
     <script src="scripts/ocean.js?v=2026.12.22.1"></script>
     <script src="scripts/presentation.js?v=2026.12.22.1"></script>
-    <script src="scripts/battleship.js?v=2026.12.22.1"></script>
-<script src="scan-access.js?v=2026.12.22.1"></script>
+    <script src="scripts/battleship.js?v=20261225"></script>
+<script src="scan-access.js?v=20261225"></script>
 </body>
 </html>

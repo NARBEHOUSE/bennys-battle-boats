@@ -2,6 +2,10 @@
 
 An accessible Battleship game for one player against the computer or two players sharing a screen.
 
+## Hub switch controls
+
+Use **Scan** (Space by default) to move the highlight and **Select** (Enter) to choose. With **Auto Scan**, the highlight moves for you. In [Hub Settings](https://narbehouse.github.io/bennyshub/), you can change the buttons and choose whether a tap acts on press or on release. With **On Press** or hold shortcuts off, each tap acts once. To turn off Auto Scan in a game, select the same setting again to confirm.
+
 ## Playing
 - Place five ships (2, 3, 3, 4, and 5 squares) on the 10×10 board. The fleet starts randomized; choose a ship to move or rotate it, or launch immediately.
 - Scan a row, then a square, to fire. Hits have an amber × and damage effect; misses have a pale ring. Sink an enemy ship to reveal its full hull.
@@ -10,10 +14,10 @@ An accessible Battleship game for one player against the computer or two players
 - Two-player placement uses a privacy handoff screen. During battle, each player sees only their own attack history and the opponent's sunk ships.
 
 ## Controls and accessibility
-- Space release: next choice. Enter release: select.
-- Auto Scan in Settings enables Enter-only play using the Hub's shared scan speed, parking, brake and speech-wait preferences.
+- Use Scan for the next choice and Select to choose.
+- Auto Scan in Settings enables Select-only play using the Hub's shared scan speed, parking, brake and speech-wait preferences.
 - Rows use the shared nested Back stop. Pause is a choice in the attack row scan and placement controls.
-- Existing held Space reverse scanning and held Enter navigation/pause remain available. Escape also opens Pause from the attack row scan.
+- With hold shortcuts enabled, hold Select to navigate or pause. Repeating shortcuts allow reverse scanning with Scan. Escape also opens Pause from the attack row scan.
 - Mouse and touch work alongside switches.
 - Sound effects can be muted (including scan tones), with Low / Medium / High volume.
 - Motion can follow the system preference or be explicitly Full / Reduced. Reduced motion keeps all damage markers, ship reveals, text and spoken outcomes.

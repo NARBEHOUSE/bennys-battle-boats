@@ -18,6 +18,10 @@
  // Reserve the entire switch press for this one view. A release after the
  // view has closed cannot land on the next row, the next player or a new view.
  let cameraPress = null;
+ // In tap mode a short Select skips only this replay, even on release.
+ window.NarbeSwitchInput?.registerLiveAction?.(
+   code => code === 'Enter' ? OceanView.token : null, () => OceanView.close()
+ );
  const rawDown=handleKeyDown,rawUp=handleKeyUp;handleKeyDown=function(e){
   if((e.code==='Enter'||e.code==='NumpadEnter') && (cameraPress || OceanView.token)){
    e.preventDefault(); if(!e.repeat&&!cameraPress){ cameraPress=OceanView.token; adapter.setInputHeld(true); }
